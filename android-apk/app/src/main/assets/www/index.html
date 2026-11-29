@@ -3,25 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#050a14" />
+  <meta name="theme-color" content="#030812" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon-192.png" />
-  <title>J.A.R.V.I.S Mobile Pro</title>
+  <title>J.A.R.V.I.S Mobile Pro v2.0</title>
   <style>
     :root {
-      --bg: #050a14;
-      --bg2: #0a1426;
-      --card: #0c182c;
-      --border: #173a57;
+      --bg: #030812;
+      --bg2: #071222;
+      --card: #09172b;
+      --card-hi: #0c203a;
+      --border: #124364;
+      --border-hi: #00d9ff;
       --cyan: #00e5ff;
-      --cyan-soft: rgba(0, 229, 255, 0.14);
+      --cyan2: #52f2ff;
+      --cyan-soft: rgba(0, 229, 255, 0.12);
       --green: #00e676;
-      --amber: #ffab40;
+      --amber: #ffba42;
       --red: #ff5252;
-      --text: #e8f4ff;
-      --muted: #7f9bb8;
+      --text: #e6f6ff;
+      --muted: #789bb8;
       --safe-b: env(safe-area-inset-bottom, 0px);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -32,211 +35,331 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       overflow: hidden;
     }
+    /* Subtle static HUD background grid (zero runtime cost) */
+    body {
+      background-image:
+        linear-gradient(rgba(0, 229, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.03) 1px, transparent 1px);
+      background-size: 26px 26px;
+    }
     .app { display: flex; flex-direction: column; height: 100%; max-width: 560px; margin: 0 auto; }
 
-    /* Top bar — no blur filter for silky 60 FPS on Android WebView */
+    /* Desktop-matched HUD Header */
     header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 11px 15px 9px;
+      display: flex; flex-direction: column; gap: 5px;
+      padding: 9px 13px 8px;
       border-bottom: 1px solid var(--border);
-      background: #060d1b;
+      background: #040b18;
       z-index: 10;
     }
-    .brand { display: flex; align-items: center; gap: 9px; }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cyan); }
-    .brand h1 { margin: 0; font-size: 16px; letter-spacing: 3px; font-weight: 700; color: var(--cyan); }
-    .status-pill {
-      font-size: 11px; padding: 4px 10px; border-radius: 999px;
-      border: 1px solid var(--border); background: var(--cyan-soft); color: var(--cyan);
-      cursor: pointer;
+    .hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .hud-hex {
+      width: 22px; height: 22px; border: 1.5px solid var(--cyan); border-radius: 5px;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--cyan); font-size: 12px; font-weight: 700;
+      background: rgba(0, 229, 255, 0.09);
     }
-    .status-pill.pc-on { border-color: rgba(0,230,118,0.55); background: rgba(0,230,118,0.14); color: var(--green); }
+    .brand h1 { margin: 0; font-size: 15px; letter-spacing: 3px; font-weight: 700; color: var(--cyan); }
+    .ver-tag {
+      font-size: 9px; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px;
+      border: 1px solid rgba(0,229,255,0.35); color: var(--cyan2); background: rgba(0,229,255,0.08);
+    }
+    .status-pill {
+      font-size: 10.5px; padding: 4px 9px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--cyan-soft); color: var(--cyan);
+      cursor: pointer; font-weight: 600; letter-spacing: 0.3px;
+    }
+    .status-pill.pc-on { border-color: rgba(0,230,118,0.6); background: rgba(0,230,118,0.13); color: var(--green); }
+    .hdr-telemetry {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 10.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      padding-top: 2px; border-top: 1px solid rgba(18, 67, 100, 0.45);
+    }
+    .hdr-telemetry b { color: var(--cyan2); font-weight: 600; }
 
     main { flex: 1; overflow: hidden; position: relative; }
     .pane {
       display: none; height: 100%; flex-direction: column; overflow-y: auto;
       -webkit-overflow-scrolling: touch;
-      padding: 10px 13px 14px;
+      padding: 9px 12px 13px;
     }
     .pane.active { display: flex; }
 
-    /* Lightweight GPU-friendly Arc Reactor Orb (no continuous spin/blur lag!) */
-    .orb-wrap {
-      display: flex; flex-direction: column; align-items: center; padding: 6px 0 6px;
-      flex-shrink: 0;
+    /* Desktop-matched HUD Core / Arc Reactor (GPU transform only, 60 FPS) */
+    .hud-core-wrap {
+      display: flex; flex-direction: column; align-items: center; padding: 4px 0 6px;
+      flex-shrink: 0; position: relative;
     }
-    .orb {
-      width: 82px; height: 82px; border-radius: 50%; cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
-      background: radial-gradient(circle, #9cf4ff 0%, #00c8e8 34%, #08233a 74%);
-      border: 2px solid var(--cyan);
+    .hud-core {
+      width: 96px; height: 96px; border-radius: 50%; cursor: pointer;
+      position: relative; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle, rgba(0,229,255,0.28) 0%, rgba(4,24,46,0.92) 64%, #030b18 100%);
+      border: 1.5px solid var(--cyan);
       will-change: transform;
       transition: transform 0.16s ease, border-color 0.16s ease;
     }
-    .orb.listening {
-      border-color: var(--green);
-      animation: pulse 1.1s ease-in-out infinite;
+    .hud-core svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .hud-core.listening { border-color: var(--green); animation: pulse 1.0s ease-in-out infinite; }
+    .hud-core.thinking { border-color: var(--amber); transform: scale(0.96); }
+    .hud-core.speaking { border-color: var(--cyan2); animation: pulse 0.72s ease-in-out infinite; }
+    .core-center {
+      position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center;
+      font-size: 24px; line-height: 1;
     }
-    .orb.thinking { border-color: var(--amber); transform: scale(0.96); }
-    .orb.speaking { animation: pulse 0.8s ease-in-out infinite; }
-    .orb-icon { font-size: 26px; }
-    .orb-state { font-size: 12px; color: var(--muted); margin-top: 6px; }
-    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+    .core-sub { font-size: 8px; letter-spacing: 1.5px; color: var(--cyan2); margin-top: 3px; font-weight: 700; }
+    .orb-state {
+      font-size: 11px; color: var(--muted); margin-top: 5px; letter-spacing: 0.4px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
     .chips {
-      display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 7px; flex-shrink: 0;
+      display: flex; gap: 6px; overflow-x: auto; padding: 3px 0 7px; flex-shrink: 0;
       scrollbar-width: none;
     }
     .chips::-webkit-scrollbar { display: none; }
     .chip {
-      white-space: nowrap; font-size: 12px; padding: 6px 11px; border-radius: 999px;
+      white-space: nowrap; font-size: 11.5px; padding: 5px 10px; border-radius: 7px;
       border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer;
     }
+    .chip:active { border-color: var(--cyan); background: var(--cyan-soft); }
+
     .chat-list {
       flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
-      display: flex; flex-direction: column; gap: 9px;
-      padding: 4px 2px 8px;
+      display: flex; flex-direction: column; gap: 8px;
+      padding: 3px 2px 8px;
     }
     .msg {
-      max-width: 87%; padding: 10px 12px; border-radius: 15px; font-size: 14px;
+      max-width: 88%; padding: 9px 12px; border-radius: 10px; font-size: 13.5px;
       line-height: 1.44; white-space: pre-wrap; word-break: break-word;
       contain: layout style;
     }
     .msg.user {
-      align-self: flex-end; background: #0077b6; color: #fff; border-bottom-right-radius: 4px;
+      align-self: flex-end; background: #006da8; color: #fff;
+      border: 1px solid rgba(0,229,255,0.45); border-bottom-right-radius: 3px;
     }
     .msg.bot {
-      align-self: flex-start; background: var(--card); border: 1px solid var(--border);
-      border-bottom-left-radius: 4px;
+      align-self: flex-start; background: var(--card);
+      border: 1px solid var(--border); border-left: 2.5px solid var(--cyan);
+      border-bottom-left-radius: 3px;
     }
-    .msg img { max-width: 100%; border-radius: 10px; margin-top: 6px; display: block; }
-    .msg-actions { display: flex; gap: 8px; margin-top: 6px; }
+    .msg img { max-width: 100%; border-radius: 8px; margin-top: 6px; display: block; border: 1px solid var(--border); }
+    .msg-actions { display: flex; gap: 7px; margin-top: 6px; }
     .mini-btn {
-      font-size: 11px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--border);
-      background: rgba(0,229,255,0.1); color: var(--cyan); cursor: pointer;
+      font-size: 10.5px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
+      background: rgba(0,229,255,0.1); color: var(--cyan); cursor: pointer; font-weight: 600;
     }
 
     .composer {
-      display: flex; align-items: center; gap: 7px; padding-top: 8px;
+      display: flex; align-items: center; gap: 7px; padding-top: 7px;
       border-top: 1px solid var(--border); flex-shrink: 0;
     }
     .composer input[type="text"] {
       flex: 1; background: var(--bg2); border: 1px solid var(--border); color: var(--text);
-      padding: 10px 12px; border-radius: 13px; font-size: 14px; outline: none;
+      padding: 10px 11px; border-radius: 9px; font-size: 13.5px; outline: none;
     }
     .composer input[type="text"]:focus { border-color: var(--cyan); }
     .icon-btn {
-      width: 41px; height: 41px; border-radius: 12px; border: 1px solid var(--border);
-      background: var(--card); color: var(--cyan); font-size: 18px;
+      width: 40px; height: 40px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--card); color: var(--cyan); font-size: 17px;
       display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
     }
-    .icon-btn.primary { background: var(--cyan); color: #04101d; border: none; font-weight: 700; }
+    .icon-btn.primary { background: var(--cyan); color: #03101e; border: none; font-weight: 700; }
     .attach-preview {
       display: none; align-items: center; gap: 8px; padding: 5px 9px; margin-bottom: 5px;
-      border-radius: 10px; background: var(--cyan-soft); border: 1px solid var(--border); font-size: 12px;
+      border-radius: 8px; background: var(--cyan-soft); border: 1px solid var(--border); font-size: 12px;
     }
-    .attach-preview img { width: 32px; height: 32px; object-fit: cover; border-radius: 6px; }
+    .attach-preview img { width: 32px; height: 32px; object-fit: cover; border-radius: 5px; }
 
+    /* Desktop HUD Panel Card with Cyber Corner Brackets */
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 15px;
-      padding: 11px; margin-bottom: 11px; contain: layout style;
+      position: relative;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 11px; margin-bottom: 10px; contain: layout style;
+    }
+    .card::before, .card::after {
+      content: ""; position: absolute; width: 10px; height: 10px; pointer-events: none;
+    }
+    .card::before {
+      top: -1px; left: -1px;
+      border-top: 2px solid var(--cyan); border-left: 2px solid var(--cyan); border-top-left-radius: 4px;
+    }
+    .card::after {
+      bottom: -1px; right: -1px;
+      border-bottom: 2px solid var(--cyan); border-right: 2px solid var(--cyan); border-bottom-right-radius: 4px;
     }
     .card-title {
-      font-size: 12px; text-transform: uppercase; letter-spacing: 1px;
+      font-size: 11px; text-transform: uppercase; letter-spacing: 1.3px; font-weight: 700;
       color: var(--cyan); margin: 0 0 9px; display: flex; justify-content: space-between; align-items: center;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     }
+
+    /* HOLO DESK STYLES */
+    .holo-stage {
+      position: relative; border-radius: 10px; overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #07223d 0%, #030b18 72%);
+      border: 1px solid var(--border); height: 185px; margin-bottom: 10px;
+      touch-action: none;
+    }
+    .holo-stage canvas { width: 100%; height: 100%; display: block; }
+    .holo-overlay-tl {
+      position: absolute; top: 8px; left: 10px; pointer-events: none;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .holo-clock { font-size: 22px; font-weight: 700; color: var(--cyan2); letter-spacing: 2px; line-height: 1.1; }
+    .holo-date { font-size: 10.5px; color: var(--muted); }
+    .holo-overlay-tr {
+      position: absolute; top: 8px; right: 10px; text-align: right; pointer-events: none;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10.5px; color: var(--cyan);
+    }
+    .holo-modes {
+      position: absolute; bottom: 7px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between; gap: 5px;
+    }
+    .hmode-btn {
+      flex: 1; font-size: 10px; padding: 4px 4px; border-radius: 5px;
+      border: 1px solid rgba(0,229,255,0.35); background: rgba(3,11,24,0.82);
+      color: var(--muted); cursor: pointer; font-weight: 600;
+    }
+    .hmode-btn.active { border-color: var(--cyan); color: var(--cyan2); background: rgba(0,229,255,0.16); }
+
+    .bar-row { margin-bottom: 7px; }
+    .bar-head {
+      display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 3px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .bar-track { height: 6px; border-radius: 4px; background: #061326; border: 1px solid #12314e; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--cyan); border-radius: 3px; width: 0%; transition: width 0.25s ease; }
+
+    .holo-card-item {
+      background: #061122; border: 1px solid #143c5c; border-left: 2.5px solid var(--cyan);
+      border-radius: 8px; padding: 9px 10px; margin-bottom: 8px;
+    }
+    .holo-card-hdr {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;
+    }
+    .holo-card-title { font-size: 12.5px; font-weight: 700; color: var(--cyan2); }
+    .holo-card-body {
+      font-size: 12px; color: var(--text); white-space: pre-wrap; line-height: 1.42;
+      max-height: 150px; overflow-y: auto;
+    }
+
     .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
     .metric {
-      background: #07101f; border: 1px solid #142c44;
-      border-radius: 11px; padding: 9px 6px; text-align: center;
+      background: #061122; border: 1px solid #143652;
+      border-radius: 8px; padding: 8px 5px; text-align: center;
     }
-    .metric .val { font-size: 17px; font-weight: 700; color: var(--cyan); }
-    .metric .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .metric .val {
+      font-size: 16px; font-weight: 700; color: var(--cyan);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .metric .lbl { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
 
     .btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .btn-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
     .ctl-btn {
-      background: #081324; border: 1px solid var(--border); color: var(--text);
-      border-radius: 12px; padding: 11px 5px; font-size: 12px; font-weight: 500;
+      background: #071326; border: 1px solid var(--border); color: var(--text);
+      border-radius: 9px; padding: 10px 4px; font-size: 11.5px; font-weight: 500;
       display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
     }
     .ctl-btn:active { background: var(--cyan-soft); border-color: var(--cyan); }
-    .ctl-btn .em { font-size: 19px; }
-    .ctl-btn.danger { border-color: rgba(255, 82, 82, 0.5); color: #ffb3b3; }
+    .ctl-btn .em { font-size: 18px; }
+    .ctl-btn.danger { border-color: rgba(255, 82, 82, 0.55); color: #ffb3b3; }
+    .ctl-btn.holo-accent { border-color: rgba(0, 229, 255, 0.5); background: rgba(0, 229, 255, 0.08); color: var(--cyan2); }
 
     .pc-output {
-      font-size: 13px; white-space: pre-wrap; color: var(--text);
-      background: #07101f; border-radius: 11px; padding: 10px;
-      min-height: 44px; max-height: 260px; overflow-y: auto; border: 1px solid #142c44;
+      font-size: 12.5px; white-space: pre-wrap; color: var(--text);
+      background: #050f1e; border-radius: 8px; padding: 9px;
+      min-height: 44px; max-height: 260px; overflow-y: auto; border: 1px solid #143652;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     }
-    .pc-media img { width: 100%; border-radius: 11px; margin-top: 8px; border: 1px solid var(--border); }
+    .pc-media img { width: 100%; border-radius: 8px; margin-top: 8px; border: 1px solid var(--border); }
 
     .note-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 9px 11px; border-radius: 11px; background: #07101f;
-      border: 1px solid #142c44; margin-bottom: 7px; font-size: 13px;
+      padding: 8px 10px; border-radius: 8px; background: #061122;
+      border: 1px solid #143652; margin-bottom: 7px; font-size: 13px;
     }
     .note-del {
       background: rgba(255,82,82,0.16); border: 1px solid rgba(255,82,82,0.45);
-      color: #ff8a80; border-radius: 8px; padding: 4px 9px; font-size: 12px; cursor: pointer;
+      color: #ff8a80; border-radius: 7px; padding: 3px 8px; font-size: 11.5px; cursor: pointer;
     }
 
-    .field { margin-bottom: 11px; }
-    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
-    .field input, .field select {
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select, .field textarea {
       width: 100%; background: var(--bg2); border: 1px solid var(--border); color: var(--text);
-      padding: 10px 11px; border-radius: 11px; font-size: 14px; outline: none;
+      padding: 9px 10px; border-radius: 8px; font-size: 13.5px; outline: none; font-family: inherit;
     }
-    .field input:focus { border-color: var(--cyan); }
+    .field input:focus, .field textarea:focus { border-color: var(--cyan); }
     .row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .full-btn {
-      width: 100%; padding: 11px; border-radius: 12px; border: none;
-      background: #0088cc; color: #fff;
-      font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 6px;
+      width: 100%; padding: 10px; border-radius: 9px; border: 1px solid var(--cyan);
+      background: #007cb8; color: #fff;
+      font-size: 13.5px; font-weight: 700; cursor: pointer; margin-top: 6px;
     }
     .full-btn.secondary {
       background: var(--cyan-soft); color: var(--cyan); border: 1px solid var(--border);
     }
 
     nav {
-      display: grid; grid-template-columns: repeat(4, 1fr);
+      display: grid; grid-template-columns: repeat(5, 1fr);
       border-top: 1px solid var(--border);
-      background: #060d1b;
-      padding: 6px 4px calc(6px + var(--safe-b));
+      background: #040b18;
+      padding: 5px 2px calc(6px + var(--safe-b));
     }
     .tab-btn {
-      background: none; border: none; color: var(--muted); padding: 5px 2px;
-      display: flex; flex-direction: column; align-items: center; gap: 3px;
-      font-size: 11px; cursor: pointer;
+      background: none; border: none; color: var(--muted); padding: 4px 2px;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      font-size: 10px; letter-spacing: 0.4px; cursor: pointer; font-weight: 600;
     }
-    .tab-btn .ti { font-size: 18px; }
-    .tab-btn.active { color: var(--cyan); font-weight: 600; }
+    .tab-btn .ti { font-size: 17px; }
+    .tab-btn.active { color: var(--cyan); }
   </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="brand">
-      <div class="dot"></div>
-      <h1>J.A.R.V.I.S</h1>
+    <div class="hdr-top">
+      <div class="brand">
+        <div class="hud-hex">◈</div>
+        <h1>J.A.R.V.I.S</h1>
+        <span class="ver-tag">HUD 2.0</span>
+      </div>
+      <div id="pcStatusPill" class="status-pill" onclick="checkPcPingSilent(true)">● MOBIL AI</div>
     </div>
-    <div id="pcStatusPill" class="status-pill" onclick="checkPcPingSilent(true)">● Mobil AI</div>
+    <div class="hdr-telemetry">
+      <span id="hdrClock">--:--:--</span>
+      <span>CPU <b id="hdrCpu">--</b> · RAM <b id="hdrRam">--</b></span>
+      <span id="hdrHost">STANDALONE</span>
+    </div>
   </header>
 
   <main>
-    <!-- TAB 1: AI VOICE & CHAT (WITH DIRECT PC CONTROL TOOL!) -->
+    <!-- TAB 1: SUHBAT (DESKTOP-MATCHED HUD CORE + VOICE/AI CHAT) -->
     <section id="tab-ai" class="pane active">
-      <div class="orb-wrap">
-        <div id="orb" class="orb" title="Gapirish uchun bosing">
-          <span id="orbIcon" class="orb-icon">🎙</span>
+      <div class="hud-core-wrap">
+        <div id="orb" class="hud-core" title="Gapirish uchun bosing">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(0,229,255,0.45)" stroke-width="1.2" stroke-dasharray="10 6 4 6"/>
+            <circle cx="50" cy="50" r="38" fill="none" stroke="rgba(0,229,255,0.8)" stroke-width="1.5" stroke-dasharray="22 10"/>
+            <circle cx="50" cy="50" r="30" fill="none" stroke="rgba(82,242,255,0.35)" stroke-width="1"/>
+          </svg>
+          <div class="core-center">
+            <span id="orbIcon">🎙</span>
+            <span class="core-sub">ONLINE</span>
+          </div>
         </div>
-        <div id="orbState" class="orb-state">Gapirish uchun markazni bosing</div>
+        <div id="orbState" class="orb-state">OVOZLI BUYRUQ UCHUN MARKAZNI BOSING</div>
       </div>
 
       <div class="chips">
+        <button class="chip" onclick="quickAsk('Kompyuterda Holo Desk ni och')">◈ Holo och</button>
         <button class="chip" onclick="quickAsk('Kompyuterim ekranini rasmga olib koʻrsat')">📸 Ekran</button>
         <button class="chip" onclick="quickAsk('Kompyuterim holatini tekshirib ber')">📊 PC holati</button>
-        <button class="chip" onclick="quickAsk('Kompyuterda Chrome brauzerini och')">🚀 Chrome och</button>
-        <button class="chip" onclick="quickAsk('Bugungi kun uchun qisqa reja tuzib ber')">💡 Kunlik reja</button>
+        <button class="chip" onclick="quickAsk('Kompyuterda Chrome brauzerini och')">🚀 Chrome</button>
+        <button class="chip" onclick="quickAsk('Bugungi kun uchun qisqa reja tuzib ber')">💡 Reja</button>
       </div>
 
       <div id="chatList" class="chat-list"></div>
@@ -250,16 +373,89 @@
       <div class="composer">
         <input type="file" id="imgInput" accept="image/*" capture="environment" style="display:none" />
         <button class="icon-btn" onclick="document.getElementById('imgInput').click()" title="Rasm / Kamera">📷</button>
-        <input type="text" id="chatInput" placeholder="Oʻzbek tilida yozing..." autocomplete="off" />
+        <input type="text" id="chatInput" placeholder="Oʻzbek tilida yozing yoki buyruq bering..." autocomplete="off" />
         <button class="icon-btn primary" onclick="sendChat()" title="Yuborish">➤</button>
       </div>
     </section>
 
-    <!-- TAB 2: PC REMOTE CONTROL -->
+    <!-- TAB 2: INTERACTIVE HOLO DESK (SYNCED WITH PC HOLO DESK!) -->
+    <section id="tab-holo" class="pane">
+      <div class="holo-stage" id="holoStage">
+        <canvas id="holoCanvas"></canvas>
+        <div class="holo-overlay-tl">
+          <div class="holo-clock" id="holoClock">00:00:00</div>
+          <div class="holo-date" id="holoDate">HOLO DESK · 3D</div>
+        </div>
+        <div class="holo-overlay-tr">
+          <div id="holoCity">TOʻRTKOʻL</div>
+          <div id="holoWeather">🌤 Yuklanmoqda…</div>
+        </div>
+        <div class="holo-modes">
+          <button class="hmode-btn active" onclick="setHoloModel('icosa', this)">◈ KRISTAL</button>
+          <button class="hmode-btn" onclick="setHoloModel('core', this)">◎ ARC CORE</button>
+          <button class="hmode-btn" onclick="setHoloModel('cube', this)">❖ TESSERAKT</button>
+          <button class="hmode-btn" onclick="refreshHoloData(true)">🔄 SINXRON</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>◈ PC HOLO DESK BOSHQARUVI</span>
+          <span style="font-size:10px;color:var(--muted)">EKRANDA JONLI</span>
+        </div>
+        <div class="btn-grid-4">
+          <button class="ctl-btn holo-accent" onclick="runHoloPc('open')"><span class="em">◈</span>Ochish</button>
+          <button class="ctl-btn" onclick="runHoloPc('overlay')"><span class="em">🪟</span>Overlay</button>
+          <button class="ctl-btn" onclick="runHoloPc('camera')"><span class="em">📷</span>Kamera</button>
+          <button class="ctl-btn danger" onclick="runHoloPc('close')"><span class="em">✕</span>Yopish</button>
+        </div>
+        <div id="holoCmdStatus" style="font-size:11.5px;color:var(--muted);margin-top:7px;">Barmoq bilan 3D gologrammani aylantiring yoki PC Holo Desk ni boshqaring.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>⚡ TIZIM TELEMETRIYASI (HOLO)</span>
+          <span id="holoUptime" style="font-size:10px;color:var(--muted)">—</span>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>CPU YUKLAMA</span><span id="hCpuTxt">—</span></div>
+          <div class="bar-track"><div class="bar-fill" id="hCpuBar"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>RAM XOTIRA</span><span id="hRamTxt">—</span></div>
+          <div class="bar-track"><div class="bar-fill" id="hRamBar"></div></div>
+        </div>
+        <div class="bar-row" style="margin-bottom:0">
+          <div class="bar-head"><span>DISK & BATAREYA</span><span id="hDiskTxt">—</span></div>
+          <div class="bar-track"><div class="bar-fill" id="hDiskBar"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📌 HOLO PANELLAR (PC BILAN SINXRON)</span>
+          <button class="mini-btn" onclick="toggleAddHoloCard()">＋ Karta</button>
+        </div>
+        <div id="holoAddBox" style="display:none;margin-bottom:10px;padding:9px;border:1px solid var(--border);border-radius:8px;background:#061122;">
+          <div class="field" style="margin-bottom:7px;">
+            <label>Holo karta sarlavhasi</label>
+            <input type="text" id="newHoloTitle" placeholder="Masalan: Bugungi maqsadlar" />
+          </div>
+          <div class="field" style="margin-bottom:7px;">
+            <label>Matn</label>
+            <textarea id="newHoloText" rows="2" placeholder="PC va telefon Holo Deskida koʻrinadigan matn..."></textarea>
+          </div>
+          <button class="full-btn" style="margin-top:0" onclick="submitHoloCard()">◈ Holo Deskga joylash (Mobil + PC)</button>
+        </div>
+        <div id="holoPanelsList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KOMPYUTER (PC REMOTE CONTROL) -->
     <section id="tab-pc" class="pane">
       <div class="card">
         <div class="card-title">
-          <span>💻 Kompyuter Holati</span>
+          <span>💻 KOMPYUTER HOLATI</span>
           <button class="mini-btn" onclick="refreshPcMetrics(true)">🔄 Yangilash</button>
         </div>
         <div class="metrics">
@@ -270,11 +466,15 @@
       </div>
 
       <div class="card">
-        <div class="card-title"><span>🎛 Tezkor Pult</span></div>
+        <div class="card-title"><span>🎛 TEZKOR PULT</span></div>
         <div class="btn-grid">
           <button class="ctl-btn" onclick="runPcOp('screenshot','')"><span class="em">📸</span>Ekran</button>
           <button class="ctl-btn" onclick="runPcOp('camera','')"><span class="em">📷</span>Kamera</button>
           <button class="ctl-btn" onclick="runPcOp('voice_report','')"><span class="em">📞</span>Ogʻzaki hisobot</button>
+
+          <button class="ctl-btn holo-accent" onclick="runPcOp('holo_op','open')"><span class="em">◈</span>Holo Och</button>
+          <button class="ctl-btn" onclick="runPcOp('top_procs','')"><span class="em">🔥</span>Top Jarayon</button>
+          <button class="ctl-btn" onclick="runPcOp('pomodoro_op','25')"><span class="em">🍅</span>Pomodoro</button>
 
           <button class="ctl-btn" onclick="runPcOp('system_status','')"><span class="em">📊</span>Tizim</button>
           <button class="ctl-btn" onclick="runPcOp('battery_disk','')"><span class="em">🔋</span>Disk / IP</button>
@@ -303,31 +503,31 @@
       </div>
 
       <div class="card">
-        <div class="card-title"><span>📟 Natija</span></div>
-        <div id="pcOutput" class="pc-output">Kompyuter bilan bogʻlanish uchun ⚙ Sozlamalar → "📋 Telegram havolasidan avtomatik toʻldirish" tugmasini bosing.</div>
+        <div class="card-title"><span>📟 TERMINAL NATIJASI</span></div>
+        <div id="pcOutput" class="pc-output">Kompyuterga avtomatik ulanish tayyor. Tugmani bosing.</div>
         <div id="pcMedia" class="pc-media"></div>
       </div>
     </section>
 
-    <!-- TAB 3: NOTES -->
+    <!-- TAB 4: VAZIFALAR / QAYDLAR -->
     <section id="tab-notes" class="pane">
       <div class="card">
         <div class="card-title">
-          <span>📝 Shaxsiy Qaydlar</span>
-          <button class="mini-btn" onclick="syncNotesFromPc()">☁️ PC bilan sinxron</button>
+          <span>📝 SHAXSIY VAZIFA VA QAYDLAR</span>
+          <button class="mini-btn" onclick="syncNotesFromPc()">☁️ PC sinxron</button>
         </div>
         <div class="composer" style="border:none; padding:0 0 10px;">
-          <input type="text" id="noteInput" placeholder="Yangi qayd yozing..." />
+          <input type="text" id="noteInput" placeholder="Yangi vazifa yoki qayd yozing..." />
           <button class="icon-btn primary" onclick="addLocalNote()">＋</button>
         </div>
         <div id="notesList"></div>
       </div>
     </section>
 
-    <!-- TAB 4: SETTINGS -->
+    <!-- TAB 5: SOZLAMA -->
     <section id="tab-settings" class="pane">
       <div class="card">
-        <div class="card-title"><span>🤖 Mustaqil Mobil AI</span></div>
+        <div class="card-title"><span>🤖 MUSTAQIL MOBIL AI</span></div>
         <div class="field">
           <label>Gemini API Key</label>
           <input type="password" id="cfgGeminiKey" placeholder="AIza..." />
@@ -347,9 +547,9 @@
       </div>
 
       <div class="card">
-        <div class="card-title"><span>💻 Uy Kompyuteriga Ulanish (4G / Wi-Fi)</span></div>
+        <div class="card-title"><span>💻 UY KOMPYUTERIGA ULANISH (4G / WI-FI)</span></div>
         <div class="field">
-          <label>PC Bridge HTTPS manzili (4G/5G va Wi-Fi dan ishlaydi)</label>
+          <label>PC Bridge HTTPS manzili (avtomatik yangilanadi)</label>
           <input type="text" id="cfgPcUrl" placeholder="https://....lhr.life" />
         </div>
         <div class="field">
@@ -367,10 +567,11 @@
   </main>
 
   <nav>
-    <button class="tab-btn active" onclick="switchTab('ai', this)"><span class="ti">🎙</span>JARVIS</button>
-    <button class="tab-btn" onclick="switchTab('pc', this)"><span class="ti">💻</span>Kompyuter</button>
-    <button class="tab-btn" onclick="switchTab('notes', this)"><span class="ti">📝</span>Qaydlar</button>
-    <button class="tab-btn" onclick="switchTab('settings', this)"><span class="ti">⚙</span>Sozlama</button>
+    <button class="tab-btn active" onclick="switchTab('ai', this)"><span class="ti">🎙</span>SUHBAT</button>
+    <button class="tab-btn" onclick="switchTab('holo', this)"><span class="ti">◈</span>HOLO</button>
+    <button class="tab-btn" onclick="switchTab('pc', this)"><span class="ti">💻</span>PC PULT</button>
+    <button class="tab-btn" onclick="switchTab('notes', this)"><span class="ti">📝</span>QAYDLAR</button>
+    <button class="tab-btn" onclick="switchTab('settings', this)"><span class="ti">⚙</span>SOZLAMA</button>
   </nav>
 </div>
 
@@ -378,11 +579,13 @@
 const LS_CFG = 'jarvis_mobile_cfg_v1';
 const LS_CHAT = 'jarvis_mobile_chat_v1';
 const LS_NOTES = 'jarvis_mobile_notes_v1';
+const LS_HOLO = 'jarvis_mobile_holo_v2';
 const DISCOVERY_URL = 'https://raw.githubusercontent.com/iCoder0198/jarvis-mobile/main/live_endpoint.json';
 
 let cfg = { geminiKey: '', lang: 'uz-UZ', autoSpeak: true, pcUrl: '', pcToken: '' };
 let chatHistory = [];
 let notes = [];
+let localHoloCards = [];
 let attachedImage = null;
 let recognition = null;
 let isListening = false;
@@ -390,6 +593,7 @@ let deferredInstall = null;
 let currentAudio = null;
 let sharedAudioEl = null;
 let pcOnline = false;
+let activeTab = 'ai';
 
 async function fetchTimed(url, opts = {}, ms = 6000) {
   const ctrl = new AbortController();
@@ -401,10 +605,26 @@ async function fetchTimed(url, opts = {}, ms = 6000) {
   }
 }
 
+function updateLiveClock() {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  const t = `${hh}:${mm}:${ss}`;
+  const hc = document.getElementById('hdrClock');
+  if (hc) hc.textContent = t;
+  const holoC = document.getElementById('holoClock');
+  if (holoC) holoC.textContent = t;
+  const holoD = document.getElementById('holoDate');
+  if (holoD) holoD.textContent = now.toLocaleDateString('uz-UZ', { weekday: 'short', day: '2-digit', month: 'short' }).toUpperCase() + ' · HOLO DESK';
+}
+setInterval(updateLiveClock, 1000);
+
 function loadState() {
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } catch {}
   try { chatHistory = JSON.parse(localStorage.getItem(LS_CHAT) || '[]'); } catch { chatHistory = []; }
   try { notes = JSON.parse(localStorage.getItem(LS_NOTES) || '[]'); } catch { notes = []; }
+  try { localHoloCards = JSON.parse(localStorage.getItem(LS_HOLO) || '[]'); } catch { localHoloCards = []; }
 
   const q = new URLSearchParams(location.search);
   let changed = false;
@@ -425,11 +645,13 @@ function loadState() {
   if (chatHistory.length === 0) {
     chatHistory.push({
       role: 'bot',
-      text: 'Assalomu alaykum, Dilshod aka! Men J.A.R.V.I.S Mobile Pro v1.3.\nMarkazni bosib ovozli buyruq bering — endi ovozli chat ichidan ham kompyuteringizni toʻgʻridan-toʻgʻri boshqara olaman!'
+      text: 'Assalomu alaykum, Dilshod aka! Men J.A.R.V.I.S Mobile HUD 2.0.\nEndi kompyuteringizdagi kabi jonli ◈ HOLO Desk, ovozli AI va toʻliq masofaviy PC pult qoʻlingizda!'
     });
   }
+  updateLiveClock();
   renderChat();
   renderNotes();
+  renderHoloPanels(localHoloCards);
   checkPcPingSilent(false);
 }
 
@@ -467,20 +689,27 @@ function clearChatHistory() {
 }
 
 function switchTab(id, btn) {
+  activeTab = id;
   document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-' + id).classList.add('active');
   if (btn) btn.classList.add('active');
   if (id === 'pc') refreshPcMetrics(false);
+  if (id === 'holo') {
+    startHoloLoop();
+    refreshHoloData(false);
+  } else {
+    stopHoloLoop();
+  }
 }
 
 function setOrb(state, label) {
   const orb = document.getElementById('orb');
   const icon = document.getElementById('orbIcon');
   const st = document.getElementById('orbState');
-  orb.className = 'orb' + (state ? ' ' + state : '');
+  orb.className = 'hud-core' + (state ? ' ' + state : '');
   icon.textContent = state === 'listening' ? '🟢' : state === 'thinking' ? '⚡' : state === 'speaking' ? '🔊' : '🎙';
-  st.textContent = label || 'Gapirish uchun markazni bosing';
+  st.textContent = (label || 'OVOZLI BUYRUQ UCHUN MARKAZNI BOSING').toUpperCase();
 }
 
 function makeMsgEl(m) {
@@ -524,7 +753,6 @@ function appendChat(m) {
 }
 
 function persistChat() {
-  // Never store giant base64 images in localStorage (prevents UI lag!)
   try {
     const light = chatHistory.slice(-25).map(m => ({ role: m.role, text: m.text }));
     localStorage.setItem(LS_CHAT, JSON.stringify(light));
@@ -569,22 +797,22 @@ const GEMINI_MODELS = [
 const PC_TOOL_DECL = [{
   functionDeclarations: [{
     name: 'pc_control',
-    description: 'Control Dilshod aka\'s Windows PC remotely: open/close apps or URLs, take screenshot or webcam photo, check CPU/RAM/battery/network/windows, adjust volume/brightness/media, read/set clipboard, show screen notification, toggle Guard Mode, lock PC, check weather, or send spoken voice report.',
+    description: 'Control Dilshod aka\'s Windows PC remotely: open/close Holo Desk (holo_op), open/close apps or URLs, take screenshot or webcam photo, check CPU/RAM/battery/network/windows/top processes, start Pomodoro timer, adjust volume/brightness/media, read/set clipboard, show screen notification, toggle Guard Mode, lock PC, check weather, or send spoken voice report.',
     parameters: {
       type: 'OBJECT',
       properties: {
         action: {
           type: 'STRING',
           enum: [
-            'open_target', 'close_app', 'screenshot', 'camera',
-            'system_status', 'battery_disk', 'net_status', 'list_apps',
-            'volume', 'brightness', 'media', 'clipboard',
+            'holo_op', 'open_target', 'close_app', 'screenshot', 'camera',
+            'system_status', 'battery_disk', 'net_status', 'list_apps', 'top_procs',
+            'pomodoro_op', 'volume', 'brightness', 'media', 'clipboard',
             'notify_desk', 'lock_pc', 'guard_op', 'weather_op', 'voice_report'
           ]
         },
         arg: {
           type: 'STRING',
-          description: 'Optional argument, e.g. app name ("chrome", "notepad", "https://youtube.com"), volume ("50","up","down","mute"), media ("play","next","prev"), guard ("on","off"), notification text, or empty string.'
+          description: 'Optional argument, e.g. for holo_op: "open", "close", "overlay", "camera", "card Title|Text"; for open_target: "chrome"; for volume: "50","up","down","mute"; for pomodoro_op: "25" or "stop".'
         }
       },
       required: ['action']
@@ -611,36 +839,31 @@ async function discoverLatestPcUrl() {
   }
 }
 
-async function execPcApi(action, arg = '', allowRediscover = true) {
-  if (!cfg.pcToken) {
-    throw new Error('Kompyuter tokeni kiritilmagan. ⚙ Sozlamada Telegram havolasini 1 marta kiriting.');
-  }
+async function pcFetchJson(path, opts = {}, timeoutMs = 15000, allowRediscover = true) {
+  if (!cfg.pcToken) throw new Error('Kompyuter tokeni kiritilmagan. ⚙ Sozlamada Telegram havolasini 1 marta kiriting.');
   if (!cfg.pcUrl) await discoverLatestPcUrl();
-  if (!cfg.pcUrl) {
-    throw new Error('Kompyuter manzili topilmadi. Kompyuterda JARVIS yoqilganini tekshiring.');
-  }
+  if (!cfg.pcUrl) throw new Error('Kompyuter manzili topilmadi. Kompyuterda JARVIS yoqilganini tekshiring.');
+  const headers = Object.assign({ 'X-Jarvis-Token': cfg.pcToken }, opts.headers || {});
   try {
-    const res = await fetchTimed(
-      cfg.pcUrl + '/api/op',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': cfg.pcToken },
-        body: JSON.stringify({ action, arg: arg || '' })
-      },
-      18000
-    );
+    const res = await fetchTimed(cfg.pcUrl + path, { ...opts, headers }, timeoutMs);
     const d = await res.json();
     if (!res.ok) throw new Error(d.detail || 'PC xatosi');
-    pcOnline = true;
     updatePcPill(true);
     return d;
   } catch (err) {
-    // If tunnel rotated, silently fetch the fresh URL and retry once!
     if (allowRediscover && await discoverLatestPcUrl()) {
-      return await execPcApi(action, arg, false);
+      return await pcFetchJson(path, opts, timeoutMs, false);
     }
     throw err;
   }
+}
+
+async function execPcApi(action, arg = '') {
+  return await pcFetchJson('/api/op', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, arg: arg || '' })
+  }, 18000);
 }
 
 async function sendChat() {
@@ -654,7 +877,7 @@ async function sendChat() {
   clearAttach();
 
   appendChat({ role: 'user', text: text || '📷 Rasmni tahlil qil', img: imgSnap ? imgSnap.dataUrl : null });
-  setOrb('thinking', 'JARVIS oʻylamoqda…');
+  setOrb('thinking', 'JARVIS tahlil qilmoqda…');
 
   try {
     const isHttpsMixed = location.protocol === 'https:' && cfg.pcUrl && cfg.pcUrl.startsWith('http://');
@@ -666,21 +889,15 @@ async function sendChat() {
       return;
     }
     if (cfg.pcUrl && cfg.pcToken && !isHttpsMixed) {
-      const res = await fetchTimed(
-        cfg.pcUrl + '/api/ai',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': cfg.pcToken },
-          body: JSON.stringify({
-            text: text || 'Rasmni tahlil qil',
-            image_b64: imgSnap ? imgSnap.base64 : '',
-            image_mime: imgSnap ? imgSnap.mime : ''
-          })
-        },
-        20000
-      );
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'PC AI xatosi');
+      const data = await pcFetchJson('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: text || 'Rasmni tahlil qil',
+          image_b64: imgSnap ? imgSnap.base64 : '',
+          image_mime: imgSnap ? imgSnap.mime : ''
+        })
+      }, 20000);
       const reply = data.reply || 'Javob olinmadi.';
       appendChat({ role: 'bot', text: reply });
       setOrb('', 'Tayyor');
@@ -698,7 +915,7 @@ async function sendChat() {
 async function askGeminiDirect(prompt, img) {
   const canPc = Boolean(cfg.pcUrl && cfg.pcToken && !(location.protocol === 'https:' && cfg.pcUrl.startsWith('http://')));
   const sys = canPc
-    ? 'Sen J.A.R.V.I.S san — Dilshod akaning shaxsiy AI yordamchisi. Senda pc_control vositasi bor: foydalanuvchi kompyuterda dastur ochish, yopish, ekran/kamera rasmi olish, ovoz/yorqinlik/media boshqarish, tizim holati, qulflash yoki xabarnoma soʻrasa ALBATTA pc_control toolini chaqir! Javobni qisqa, tabiiy oʻzbek tilida ber.'
+    ? 'Sen J.A.R.V.I.S san — Dilshod akaning shaxsiy AI yordamchisi. Senda pc_control vositasi bor: foydalanuvchi kompyuterda Holo Desk ochish/yopish, dastur ochish, yopish, ekran/kamera rasmi olish, ovoz/yorqinlik/media boshqarish, tizim holati, Pomodoro, qulflash yoki xabarnoma soʻrasa ALBATTA pc_control toolini chaqir! Javobni qisqa, tabiiy oʻzbek tilida ber.'
     : 'Sen J.A.R.V.I.S san — Dilshod akaning shaxsiy mobil AI yordamchisi. Javoblarni tabiiy, qisqa va ravon oʻzbek tilida ber. Agar foydalanuvchi kompyuterni boshqarishni soʻrasa, ⚙ Sozlamada 4G/HTTPS kompyuter havolasini ulash kerakligini 1 gapda ayt.';
 
   const contents = [];
@@ -729,12 +946,10 @@ async function askGeminiDirect(prompt, img) {
       const fc = cparts.find(p => p.functionCall)?.functionCall;
       if (fc && fc.name === 'pc_control') {
         setOrb('thinking', 'Kompyuterda bajarilmoqda…');
-        const action = fc.args?.action || '';
-        const arg = fc.args?.arg || '';
-        const pcRes = await execPcApi(action, arg);
+        const pcRes = await execPcApi(fc.args?.action || '', fc.args?.arg || '');
         const imgUrl = pcRes.image_b64 ? `data:${pcRes.mime || 'image/jpeg'};base64,${pcRes.image_b64}` : null;
         return {
-          text: pcRes.text || pcRes.caption || `✅ Kompyuterda bajarildi (${action}).`,
+          text: pcRes.text || pcRes.caption || `✅ Kompyuterda bajarildi (${fc.args?.action}).`,
           img: imgUrl
         };
       }
@@ -753,10 +968,7 @@ document.getElementById('orb').addEventListener('click', () => {
   stopSpeaking();
   if (isListening && recognition) { recognition.stop(); return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    alert('Bu brauzer ovoz tanishni qoʻllamaydi.');
-    return;
-  }
+  if (!SR) { alert('Bu brauzer ovoz tanishni qoʻllamaydi.'); return; }
   recognition = new SR();
   recognition.lang = cfg.lang || 'uz-UZ';
   recognition.interimResults = false;
@@ -769,30 +981,24 @@ document.getElementById('orb').addEventListener('click', () => {
   recognition.onerror = (e) => { isListening = false; setOrb('', 'Ovoz xatosi: ' + e.error); };
   recognition.onend = () => {
     isListening = false;
-    if (document.getElementById('orb').classList.contains('listening')) setOrb('', 'Gapirish uchun markazni bosing');
+    if (document.getElementById('orb').classList.contains('listening')) setOrb('', 'Tayyor');
   };
   recognition.start();
 });
 
 function unlockAudio() {
-  try {
-    if (!sharedAudioEl) { sharedAudioEl = new Audio(); sharedAudioEl.playsInline = true; }
-  } catch {}
+  try { if (!sharedAudioEl) { sharedAudioEl = new Audio(); sharedAudioEl.playsInline = true; } } catch {}
 }
-
 function testVoiceNow() {
-  unlockAudio();
-  saveSettings();
-  speakText('Assalomu alaykum, Dilshod aka! Men JARVISman, ovozim tez va aniq ishlayapti.');
+  unlockAudio(); saveSettings();
+  speakText('Assalomu alaykum, Dilshod aka! Men JARVIS HUD ikki nuqta nolman, ovozim tez va aniq ishlayapti.');
 }
-
 function stopSpeaking() {
   try { window.speechSynthesis?.cancel(); } catch {}
   try { window.JarvisAndroid?.stopSpeaking(); } catch {}
   if (currentAudio) { try { currentAudio.pause(); } catch {} currentAudio = null; }
   if (sharedAudioEl) { try { sharedAudioEl.pause(); } catch {} }
 }
-
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -801,7 +1007,6 @@ function blobToBase64(blob) {
     r.readAsDataURL(blob);
   });
 }
-
 function pcmB64ToWavB64(pcmB64, sampleRate = 24000) {
   const bin = atob(pcmB64);
   const pcmLen = bin.length;
@@ -817,7 +1022,6 @@ function pcmB64ToWavB64(pcmB64, sampleRate = 24000) {
   for (let i = 0; i < pcmLen; i++) out[44 + i] = bin.charCodeAt(i);
   return blobToBase64(new Blob([out], { type: 'audio/wav' }));
 }
-
 async function playAudioBase64(b64, mime, ext) {
   if (window.JarvisAndroid && typeof window.JarvisAndroid.playBase64Audio === 'function') {
     if (window.JarvisAndroid.playBase64Audio(b64, ext || 'wav')) {
@@ -833,7 +1037,6 @@ async function playAudioBase64(b64, mime, ext) {
   await el.play();
   return true;
 }
-
 async function speakViaGeminiTTS(clean) {
   if (!cfg.geminiKey) return false;
   const payload = JSON.stringify({
@@ -856,20 +1059,17 @@ async function speakViaGeminiTTS(clean) {
       if (!inline || !inline.data) continue;
       const mime = String(inline.mimeType || 'audio/wav').toLowerCase();
       const wavB64 = (mime.includes('l16') || mime.includes('pcm'))
-        ? await pcmB64ToWavB64(inline.data, 24000)
-        : inline.data;
+        ? await pcmB64ToWavB64(inline.data, 24000) : inline.data;
       return await playAudioBase64(wavB64, 'audio/wav', 'wav');
     } catch {}
   }
   return false;
 }
-
 async function speakText(text) {
   stopSpeaking();
-  const clean = String(text || '').replace(/[*_`#⚠️✅❌]/g, '').trim().slice(0, 500);
+  const clean = String(text || '').replace(/[*_`#⚠️✅❌◈]/g, '').trim().slice(0, 500);
   if (!clean) return;
   setOrb('speaking', 'JARVIS gapirmoqda…');
-
   const isHttpsMixed = location.protocol === 'https:' && cfg.pcUrl && cfg.pcUrl.startsWith('http://');
   if (pcOnline && cfg.pcUrl && cfg.pcToken && !isHttpsMixed) {
     try {
@@ -884,9 +1084,7 @@ async function speakText(text) {
       }
     } catch {}
   }
-
   try { if (await speakViaGeminiTTS(clean)) return; } catch {}
-
   if (window.JarvisAndroid && typeof window.JarvisAndroid.speak === 'function') {
     if (window.JarvisAndroid.speak(clean)) {
       setTimeout(() => setOrb('', 'Tayyor'), Math.min(10000, clean.length * 70));
@@ -903,12 +1101,270 @@ async function speakText(text) {
   }
 }
 
+// ── INTERACTIVE 3D HOLO DESK ENGINE (LIGHTWEIGHT 60 FPS CANVAS) ─────────────
+let holoRaf = null;
+let holoModel = 'icosa';
+let holoRotX = 0.45, holoRotY = 0.0;
+let holoDrag = null;
+
+const PHI = (1 + Math.sqrt(5)) / 2;
+const ICOSA_V = [
+  [-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0],
+  [0, -1, PHI], [0, 1, PHI], [0, -1, -PHI], [0, 1, -PHI],
+  [PHI, 0, -1], [PHI, 0, 1], [-PHI, 0, -1], [-PHI, 0, 1]
+].map(([x, y, z]) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; });
+const ICOSA_E = [
+  [0,1],[0,5],[0,7],[0,10],[0,11],[1,5],[1,7],[1,8],[1,9],
+  [2,3],[2,4],[2,6],[2,10],[2,11],[3,4],[3,6],[3,8],[3,9],
+  [4,5],[4,9],[4,11],[5,9],[5,11],[6,7],[6,8],[6,10],[7,8],[7,10],[8,9],[10,11]
+];
+const CUBE_V = [
+  [-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],
+  [-0.5,-0.5,-0.5],[0.5,-0.5,-0.5],[0.5,0.5,-0.5],[-0.5,0.5,-0.5],
+  [-0.5,-0.5,0.5],[0.5,-0.5,0.5],[0.5,0.5,0.5],[-0.5,0.5,0.5]
+];
+const CUBE_E = [
+  [0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7],
+  [8,9],[9,10],[10,11],[11,8],[12,13],[13,14],[14,15],[15,12],[8,12],[9,13],[10,14],[11,15],
+  [0,8],[1,9],[2,10],[3,11],[4,12],[5,13],[6,14],[7,15]
+];
+
+function setHoloModel(m, btn) {
+  holoModel = m;
+  document.querySelectorAll('.hmode-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+
+(function bindHoloTouch() {
+  const st = document.getElementById('holoStage');
+  st.addEventListener('pointerdown', (e) => { holoDrag = { x: e.clientX, y: e.clientY }; });
+  st.addEventListener('pointermove', (e) => {
+    if (!holoDrag) return;
+    holoRotY += (e.clientX - holoDrag.x) * 0.012;
+    holoRotX += (e.clientY - holoDrag.y) * 0.012;
+    holoDrag = { x: e.clientX, y: e.clientY };
+  });
+  const end = () => { holoDrag = null; };
+  st.addEventListener('pointerup', end);
+  st.addEventListener('pointercancel', end);
+})();
+
+function startHoloLoop() {
+  if (holoRaf) return;
+  const cvs = document.getElementById('holoCanvas');
+  const ctx = cvs.getContext('2d');
+  let lastT = 0;
+
+  function draw(ts) {
+    if (activeTab !== 'holo') { holoRaf = null; return; }
+    holoRaf = requestAnimationFrame(draw);
+    if (ts - lastT < 28) return; // cap ~35fps for battery-friendly silkiness
+    lastT = ts;
+
+    const w = cvs.clientWidth || 320;
+    const h = cvs.clientHeight || 185;
+    if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+
+    ctx.clearRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2 + 2;
+    if (!holoDrag) holoRotY += 0.016;
+
+    // Subtle HUD floor ellipse
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 44, 78, 16, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const cosX = Math.cos(holoRotX), sinX = Math.sin(holoRotX);
+    const cosY = Math.cos(holoRotY), sinY = Math.sin(holoRotY);
+    const proj = (x, y, z, scale) => {
+      const x1 = x * cosY - z * sinY;
+      const z1 = x * sinY + z * cosY;
+      const y2 = y * cosX - z1 * sinX;
+      const z2 = y * sinX + z1 * cosX;
+      const f = 220 / (220 + z2 * scale);
+      return [cx + x1 * scale * f, cy + y2 * scale * f, z2];
+    };
+
+    if (holoModel === 'core') {
+      const t = ts * 0.0014;
+      [54, 41, 28, 14].forEach((r, idx) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(idx % 2 === 0 ? t * (0.6 + idx * 0.25) : -t * (0.5 + idx * 0.2));
+        ctx.strokeStyle = idx === 3 ? '#7cf7ff' : `rgba(0, 229, 255, ${0.4 + idx * 0.16})`;
+        ctx.lineWidth = idx === 1 ? 2.5 : 1.4;
+        ctx.setLineDash(idx === 0 ? [14, 7] : idx === 1 ? [24, 9] : idx === 2 ? [8, 5] : []);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      });
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.25)';
+      ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
+
+    const verts = holoModel === 'cube' ? CUBE_V : ICOSA_V;
+    const edges = holoModel === 'cube' ? CUBE_E : ICOSA_E;
+    const sc = holoModel === 'cube' ? 42 : 58;
+    const pts = verts.map(([x, y, z]) => proj(x, y, z, sc));
+
+    ctx.lineWidth = 1.3;
+    edges.forEach(([a, b]) => {
+      const p1 = pts[a], p2 = pts[b];
+      const depth = (p1[2] + p2[2]) * 0.5;
+      const alpha = Math.max(0.22, Math.min(0.95, 0.65 - depth * 0.3));
+      ctx.strokeStyle = `rgba(0, 229, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.moveTo(p1[0], p1[1]);
+      ctx.lineTo(p2[0], p2[1]);
+      ctx.stroke();
+    });
+
+    pts.forEach(([px, py, pz]) => {
+      ctx.fillStyle = pz < 0 ? '#9cf8ff' : 'rgba(0, 229, 255, 0.45)';
+      ctx.beginPath();
+      ctx.arc(px, py, pz < 0 ? 2.5 : 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  holoRaf = requestAnimationFrame(draw);
+}
+
+function stopHoloLoop() {
+  if (holoRaf) { cancelAnimationFrame(holoRaf); holoRaf = null; }
+}
+
+function renderHoloPanels(cards) {
+  const box = document.getElementById('holoPanelsList');
+  const frag = document.createDocumentFragment();
+  if (!cards || !cards.length) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'font-size:12px;color:var(--muted);padding:4px 0;';
+    empty.textContent = 'Holo panellar hali yuklanmadi. Kompyuter ulanganda Desktop Holo Desk kartalari shu yerda koʻrinadi yoki "＋ Karta" bosing.';
+    frag.appendChild(empty);
+  } else {
+    cards.forEach((c) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'holo-card-item';
+      const hdr = document.createElement('div');
+      hdr.className = 'holo-card-hdr';
+      const ttl = document.createElement('div');
+      ttl.className = 'holo-card-title';
+      ttl.textContent = '◈ ' + (c.title || 'Holo Karta');
+      const del = document.createElement('button');
+      del.className = 'note-del';
+      del.textContent = '✕';
+      del.onclick = () => deleteHoloCard(c.title);
+      hdr.append(ttl, del);
+      const body = document.createElement('div');
+      body.className = 'holo-card-body';
+      body.textContent = c.text || '';
+      wrap.append(hdr, body);
+      frag.appendChild(wrap);
+    });
+  }
+  box.replaceChildren(frag);
+}
+
+function toggleAddHoloCard() {
+  const b = document.getElementById('holoAddBox');
+  b.style.display = b.style.display === 'none' ? 'block' : 'none';
+}
+
+async function submitHoloCard() {
+  const title = document.getElementById('newHoloTitle').value.trim() || 'Holo Karta';
+  const text = document.getElementById('newHoloText').value.trim();
+  if (!text) return;
+  document.getElementById('newHoloTitle').value = '';
+  document.getElementById('newHoloText').value = '';
+  document.getElementById('holoAddBox').style.display = 'none';
+
+  localHoloCards.unshift({ title, text });
+  localStorage.setItem(LS_HOLO, JSON.stringify(localHoloCards));
+  renderHoloPanels(localHoloCards);
+
+  if (cfg.pcToken) {
+    try {
+      await pcFetchJson('/api/holo/card', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, text, push_pc: true })
+      }, 10000);
+      document.getElementById('holoCmdStatus').textContent = `✅ "${title}" kartasi telefon va PC Holo Deskga qoʻshildi!`;
+    } catch {
+      document.getElementById('holoCmdStatus').textContent = `📱 "${title}" telefonda saqlandi (PC oflayn).`;
+    }
+  }
+}
+
+async function deleteHoloCard(title) {
+  localHoloCards = localHoloCards.filter(c => c.title !== title);
+  localStorage.setItem(LS_HOLO, JSON.stringify(localHoloCards));
+  renderHoloPanels(localHoloCards);
+  if (pcOnline && cfg.pcToken) {
+    pcFetchJson('/api/holo/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title })
+    }, 8000).catch(() => {});
+  }
+}
+
+async function runHoloPc(mode) {
+  const st = document.getElementById('holoCmdStatus');
+  st.textContent = '⏳ PC Holo Deskga buyruq yuborilmoqda…';
+  try {
+    const res = await execPcApi('holo_op', mode);
+    st.textContent = res.text || '✅ PC Holo Desk bajarildi.';
+  } catch (e) {
+    st.textContent = '⚠️ ' + e.message;
+  }
+}
+
+async function refreshHoloData(notify = false) {
+  if (!cfg.pcToken) return;
+  try {
+    const d = await pcFetchJson('/api/holo', {}, 8000);
+    if (d.host) document.getElementById('hdrHost').textContent = d.host.toUpperCase();
+    if (d.city) document.getElementById('holoCity').textContent = d.city.toUpperCase();
+    if (d.weather) document.getElementById('holoWeather').textContent = d.weather;
+
+    const m = d.metrics || {};
+    document.getElementById('hdrCpu').textContent = (m.cpu ?? '--') + '%';
+    document.getElementById('hdrRam').textContent = (m.ram ?? '--') + '%';
+    document.getElementById('hCpuTxt').textContent = (m.cpu ?? 0) + '%';
+    document.getElementById('hCpuBar').style.width = Math.min(100, m.cpu || 0) + '%';
+    document.getElementById('hRamTxt').textContent = `${m.ram ?? 0}% (${m.ram_used_gb ?? '?'}/${m.ram_total_gb ?? '?'} GB)`;
+    document.getElementById('hRamBar').style.width = Math.min(100, m.ram || 0) + '%';
+    const batTxt = m.battery != null ? `${m.battery}%${m.plugged ? ' ⚡' : ''}` : 'AC';
+    document.getElementById('hDiskTxt').textContent = `Disk ${m.disk ?? '?'}% · Bat ${batTxt}`;
+    document.getElementById('hDiskBar').style.width = Math.min(100, m.disk || 0) + '%';
+    document.getElementById('holoUptime').textContent = 'UP ' + (m.uptime || '—');
+
+    const textPanels = (d.panels || [])
+      .filter(p => p.kind === 'text' && p.options && p.options.text)
+      .map(p => ({ title: p.options.title || 'Holo Karta', text: p.options.text }));
+    if (textPanels.length) {
+      localHoloCards = textPanels;
+      localStorage.setItem(LS_HOLO, JSON.stringify(localHoloCards));
+      renderHoloPanels(localHoloCards);
+    }
+    if (notify) document.getElementById('holoCmdStatus').textContent = `✅ PC Holo Desk sinxronlandi (${textPanels.length} ta panel).`;
+  } catch (e) {
+    if (notify) document.getElementById('holoCmdStatus').textContent = '⚠️ Sinxronlashmadi: ' + e.message;
+  }
+}
+
 // ── PC Bridge ───────────────────────────────────────────────────────────────
 function updatePcPill(on) {
   const pill = document.getElementById('pcStatusPill');
   pcOnline = !!on;
   pill.className = on ? 'status-pill pc-on' : 'status-pill';
-  pill.textContent = on ? '● PC Ulangan' : '● Mobil AI (PC off)';
+  pill.textContent = on ? '● PC ULANGAN' : '● MOBIL AI';
+  if (!on) document.getElementById('hdrHost').textContent = 'STANDALONE';
 }
 
 async function checkPcPingSilent(notify = false) {
@@ -918,18 +1374,21 @@ async function checkPcPingSilent(notify = false) {
     if (location.protocol === 'https:' && cfg.pcUrl.startsWith('http://')) return false;
     try {
       const res = await fetchTimed(cfg.pcUrl + '/api/health', { headers: { 'X-Jarvis-Token': cfg.pcToken } }, 4000);
-      return res.ok;
-    } catch {
+      if (res.ok) {
+        const d = await res.json().catch(() => ({}));
+        if (d.host) document.getElementById('hdrHost').textContent = d.host.toUpperCase();
+        return true;
+      }
       return false;
-    }
+    } catch { return false; }
   };
   let ok = await tryPing();
   if (!ok) {
-    // Auto-discover latest rotated tunnel URL without manual copying!
     const found = await discoverLatestPcUrl();
     if (found) ok = await tryPing();
   }
   updatePcPill(ok);
+  if (ok) refreshPcMetrics(false);
   if (notify) {
     alert(ok
       ? '✅ Uy kompyuteriga avtomatik ulandi!\n(' + cfg.pcUrl + ')'
@@ -944,18 +1403,17 @@ async function testPcConnection() {
 }
 
 async function refreshPcMetrics(showErr = false) {
-  if (!cfg.pcUrl || !cfg.pcToken) return;
+  if (!cfg.pcToken) return;
   try {
-    const res = await fetchTimed(cfg.pcUrl + '/api/metrics', { headers: { 'X-Jarvis-Token': cfg.pcToken } }, 4000);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const d = await res.json();
-    updatePcPill(true);
+    const d = await pcFetchJson('/api/metrics', {}, 4500);
     document.getElementById('mCpu').textContent = (d.cpu ?? '—') + '%';
     document.getElementById('mRam').textContent = (d.ram ?? '—') + '%';
     document.getElementById('mBat').textContent = d.battery != null ? d.battery + '%' : 'AC';
+    document.getElementById('hdrCpu').textContent = (d.cpu ?? '--') + '%';
+    document.getElementById('hdrRam').textContent = (d.ram ?? '--') + '%';
   } catch (e) {
     updatePcPill(false);
-    if (showErr) document.getElementById('pcOutput').textContent = '⚠️ Kompyuterga ulanmadi. ⚙ Sozlamada Telegramdagi 4G/HTTPS havolani kiriting.';
+    if (showErr) document.getElementById('pcOutput').textContent = '⚠️ Kompyuterga ulanmadi. Kompyuterda JARVIS yoqilganini tekshiring.';
   }
 }
 
@@ -967,8 +1425,8 @@ function promptPcOp(action, question) {
 async function runPcOp(action, arg) {
   const out = document.getElementById('pcOutput');
   const med = document.getElementById('pcMedia');
-  if (!cfg.pcUrl || !cfg.pcToken) {
-    out.textContent = '⚠️ ⚙ Sozlama → "📋 Telegram havolasidan avtomatik toʻldirish" tugmasini bosib 4G/HTTPS havolani kiriting.';
+  if (!cfg.pcToken) {
+    out.textContent = '⚠️ ⚙ Sozlama → "📋 Telegram havolasidan avtomatik toʻldirish" tugmasini 1 marta bosing.';
     return;
   }
   out.textContent = '⏳ Bajarilmoqda: ' + action + '…';
@@ -985,7 +1443,7 @@ async function runPcOp(action, arg) {
     refreshPcMetrics(false);
   } catch (e) {
     updatePcPill(false);
-    out.textContent = '❌ ' + (e.name === 'AbortError' ? 'Kompyuter javob bermadi (vaqt tugadi). ⚙ Sozlamada yangi 4G/HTTPS havolani kiriting.' : e.message);
+    out.textContent = '❌ ' + (e.name === 'AbortError' ? 'Kompyuter javob bermadi (timeout).' : e.message);
   }
 }
 
@@ -995,7 +1453,7 @@ function renderNotes() {
   const frag = document.createDocumentFragment();
   if (!notes.length) {
     const d = document.createElement('div');
-    d.style.cssText = 'color:var(--muted);font-size:13px';
+    d.style.cssText = 'color:var(--muted);font-size:12.5px';
     d.textContent = 'Qaydlar yoʻq. Yuqoridan qoʻshing.';
     frag.appendChild(d);
   } else {
@@ -1023,16 +1481,13 @@ function addLocalNote() {
   notes.unshift({ text: txt, at: new Date().toLocaleTimeString() });
   localStorage.setItem(LS_NOTES, JSON.stringify(notes));
   renderNotes();
-  if (pcOnline && cfg.pcUrl && cfg.pcToken) {
-    execPcApi('notes_op', txt).catch(() => {});
-  }
+  if (pcOnline && cfg.pcToken) execPcApi('notes_op', txt).catch(() => {});
 }
 
 async function syncNotesFromPc() {
-  if (!cfg.pcUrl || !cfg.pcToken) { alert('PC ulanmagan.'); return; }
+  if (!cfg.pcToken) { alert('PC ulanmagan.'); return; }
   try {
-    const res = await fetchTimed(cfg.pcUrl + '/api/notes', { headers: { 'X-Jarvis-Token': cfg.pcToken } }, 5000);
-    const d = await res.json();
+    const d = await pcFetchJson('/api/notes', {}, 6000);
     if (Array.isArray(d.notes)) {
       notes = d.notes;
       localStorage.setItem(LS_NOTES, JSON.stringify(notes));

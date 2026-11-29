@@ -1,5 +1,8 @@
 bridge_config.json
 last_tunnel_url.txt
+keystore/
+*.jks
+*.keystore
 bin/
 __pycache__/
 *.pyc

@@ -152,6 +152,7 @@ def run_ssh_tunnel(port: int, token: str) -> None:
 
     url_re = re.compile(r"https://[a-z0-9.-]+\.lhr\.life", re.I)
     last_url = ""
+    notified_tg = False
     while True:
         print("[Tunnel] Connecting 4G/5G HTTPS tunnel via nokey@localhost.run...", flush=True)
         proc = subprocess.Popen(
@@ -198,7 +199,9 @@ def run_ssh_tunnel(port: int, token: str) -> None:
                 print(f"[Tunnel] LIVE 4G/5G HTTPS URL: {https_url}", flush=True)
                 (MOBILE_DIR / "last_tunnel_url.txt").write_text(https_url, encoding="utf-8")
                 publish_live_endpoint(https_url)
-                send_telegram_link(https_url, token)
+                if not notified_tg:
+                    send_telegram_link(https_url, token)
+                    notified_tg = True
         proc.wait()
         print("[Tunnel] Disconnected, reconnecting in 4s...", flush=True)
         time.sleep(4)

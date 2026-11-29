@@ -94,6 +94,181 @@ class TtsRequest(BaseModel):
     text: str
 
 
+class HoloCardRequest(BaseModel):
+    title: str
+    text: str
+    push_pc: bool = True
+
+
+class HoloDeleteRequest(BaseModel):
+    title: str
+
+
+_HOLO_WEATHER_CACHE: dict = {"at": 0.0, "text": "", "city": ""}
+
+
+def _holo_dir() -> Path:
+    d = JARVIS_DIR / "holo_desk"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _read_holo_layout() -> dict:
+    lf = _holo_dir() / "layout.json"
+    if lf.is_file():
+        try:
+            data = json.loads(lf.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("panels"), list):
+                return data
+        except Exception:
+            pass
+    return {"panels": []}
+
+
+def _write_holo_layout(data: dict) -> None:
+    lf = _holo_dir() / "layout.json"
+    lf.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _queue_holo_pc_cmd(params: dict) -> None:
+    cf = _holo_dir() / "remote_cmd.json"
+    payload = {"params": params, "ts": __import__("time").time()}
+    cf.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+
+def _cached_holo_weather(city: str) -> str:
+    import time as _t
+
+    now = _t.time()
+    if (
+        _HOLO_WEATHER_CACHE["text"]
+        and _HOLO_WEATHER_CACHE["city"] == city
+        and now - _HOLO_WEATHER_CACHE["at"] < 900
+    ):
+        return _HOLO_WEATHER_CACHE["text"]
+    try:
+        import requests as _req
+
+        r = _req.get(
+            f"https://wttr.in/{city}?format=%c+%t+%w+%h",
+            headers={"User-Agent": "curl/8.0"},
+            timeout=3.5,
+        )
+        if r.ok and r.text.strip() and "Unknown" not in r.text:
+            txt = " ".join(r.text.strip().split())
+            _HOLO_WEATHER_CACHE.update({"at": now, "text": txt, "city": city})
+            return txt
+    except Exception:
+        pass
+    return _HOLO_WEATHER_CACHE["text"] or "Maʼlumot yangilanmoqda…"
+
+
+@app.get("/api/holo")
+def api_holo(x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    import time as _t
+    import psutil
+
+    layout = _read_holo_layout()
+    panels = layout.get("panels") or []
+
+    city = "Urgench"
+    for p in panels:
+        if p.get("kind") == "weather" and (p.get("options") or {}).get("city"):
+            city = str(p["options"]["city"]).strip()
+            break
+
+    batt = psutil.sensors_battery()
+    vm = psutil.virtual_memory()
+    try:
+        disk = psutil.disk_usage(os.path.splitdrive(str(JARVIS_DIR))[0] + "\\")
+        disk_pct = round(disk.percent)
+    except Exception:
+        disk_pct = None
+    uptime_s = max(0, int(_t.time() - psutil.boot_time()))
+    up_h, up_rem = divmod(uptime_s, 3600)
+    up_m = up_rem // 60
+
+    notes = []
+    try:
+        from memory.config_manager import get_plugin_config
+        from plugins import _telegram_ops as ops
+
+        cfg = get_plugin_config("telegram_remote")
+        raw_notes = ops._load_json(ops._notes_file(cfg), [])
+        if isinstance(raw_notes, list):
+            notes = raw_notes[:8]
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "host": socket.gethostname(),
+        "lan_ip": get_lan_ip(),
+        "city": city,
+        "weather": _cached_holo_weather(city),
+        "metrics": {
+            "cpu": round(psutil.cpu_percent(interval=0.05)),
+            "ram": round(vm.percent),
+            "ram_used_gb": round(vm.used / (1024**3), 1),
+            "ram_total_gb": round(vm.total / (1024**3), 1),
+            "disk": disk_pct,
+            "battery": round(batt.percent) if batt is not None else None,
+            "plugged": bool(batt.power_plugged) if batt is not None else None,
+            "uptime": f"{up_h}s {up_m}d",
+        },
+        "panels": panels,
+        "notes": notes,
+    }
+
+
+@app.post("/api/holo/card")
+def api_holo_card(req: HoloCardRequest, x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    title = req.title.strip()[:80] or "Holo Karta"
+    text = req.text.strip()[:2500]
+    if not text:
+        raise HTTPException(status_code=400, detail="Karta matni boʻsh boʻlmasligi kerak")
+
+    layout = _read_holo_layout()
+    panels = list(layout.get("panels") or [])
+    panels.append(
+        {
+            "kind": "text",
+            "x": 0.5,
+            "y": 0.5,
+            "scale": 1.0,
+            "options": {"title": title, "text": text},
+        }
+    )
+    layout["panels"] = panels
+    _write_holo_layout(layout)
+    if req.push_pc:
+        try:
+            _queue_holo_pc_cmd({"action": "show", "panel": "text", "title": title, "text": text})
+        except Exception:
+            pass
+    return {"ok": True, "count": len(panels)}
+
+
+@app.post("/api/holo/delete")
+def api_holo_delete(req: HoloDeleteRequest, x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    target = req.title.strip()
+    layout = _read_holo_layout()
+    panels = list(layout.get("panels") or [])
+    new_panels = []
+    removed = False
+    for p in panels:
+        if not removed and p.get("kind") == "text" and str((p.get("options") or {}).get("title") or "").strip() == target:
+            removed = True
+            continue
+        new_panels.append(p)
+    layout["panels"] = new_panels
+    _write_holo_layout(layout)
+    return {"ok": True, "removed": removed, "count": len(new_panels)}
+
+
 @app.get("/api/health")
 def api_health(x_jarvis_token: str | None = Header(default=None)):
     _verify_token(x_jarvis_token)

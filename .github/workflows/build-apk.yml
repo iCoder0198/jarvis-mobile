@@ -35,12 +35,29 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Decode permanent Android signing keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 --decode > android-apk/app/jarvis-mobile.jks
+            echo "Keystore decoded successfully."
+          else
+            echo "::error::ANDROID_KEYSTORE_B64 secret is missing!"
+            exit 1
+          fi
+
+      - name: Build Signed Release APK
         working-directory: android-apk
-        run: gradle assembleDebug --no-daemon
+        env:
+          ANDROID_KEYSTORE_PATH: jarvis-mobile.jks
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: gradle assembleRelease --no-daemon
 
       - name: Copy APK with clean name
-        run: cp android-apk/app/build/outputs/apk/debug/app-debug.apk JARVIS-Mobile.apk
+        run: cp android-apk/app/build/outputs/apk/release/app-release.apk JARVIS-Mobile.apk
 
       - name: Upload JARVIS-Mobile.apk artifact
         uses: actions/upload-artifact@v4

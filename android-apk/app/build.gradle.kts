@@ -11,13 +11,36 @@ android {
         applicationId = "uz.jarvis.mobile"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "2.0.0"
+    }
+
+    signingConfigs {
+        create("jarvisFixed") {
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "jarvis-mobile.jks"
+            val ksFile = file(ksPath)
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASS") ?: ""
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "jarvis"
+                keyPassword = System.getenv("ANDROID_KEY_PASS") ?: ""
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "jarvis-mobile.jks"
+            if (file(ksPath).exists()) {
+                signingConfig = signingConfigs.getByName("jarvisFixed")
+            }
+        }
+        debug {
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "jarvis-mobile.jks"
+            if (file(ksPath).exists()) {
+                signingConfig = signingConfigs.getByName("jarvisFixed")
+            }
         }
     }
     compileOptions {
