@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">J.A.R.V.I.S</string>
+    <string name="jarvis_accessibility_desc">J.A.R.V.I.S ovozli va matnli buyruqlaringiz bilan telefondagi ilovalarni (YouTube, Telegram va tizim tugmalari) boshqarish uchun.</string>
 </resources>

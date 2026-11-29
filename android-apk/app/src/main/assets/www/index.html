@@ -8,15 +8,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon-192.png" />
-  <title>J.A.R.V.I.S Mobile Pro v2.0</title>
+  <title>J.A.R.V.I.S Mobile HUD 3.0</title>
   <style>
     :root {
       --bg: #030812;
       --bg2: #071222;
       --card: #09172b;
-      --card-hi: #0c203a;
       --border: #124364;
-      --border-hi: #00d9ff;
       --cyan: #00e5ff;
       --cyan2: #52f2ff;
       --cyan-soft: rgba(0, 229, 255, 0.12);
@@ -35,7 +33,6 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       overflow: hidden;
     }
-    /* Subtle static HUD background grid (zero runtime cost) */
     body {
       background-image:
         linear-gradient(rgba(0, 229, 255, 0.03) 1px, transparent 1px),
@@ -52,31 +49,48 @@
       background: #040b18;
       z-index: 10;
     }
-    .hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .brand { display: flex; align-items: center; gap: 8px; }
+    .hdr-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .brand { display: flex; align-items: center; gap: 7px; }
     .hud-hex {
       width: 22px; height: 22px; border: 1.5px solid var(--cyan); border-radius: 5px;
       display: flex; align-items: center; justify-content: center;
       color: var(--cyan); font-size: 12px; font-weight: 700;
       background: rgba(0, 229, 255, 0.09);
     }
-    .brand h1 { margin: 0; font-size: 15px; letter-spacing: 3px; font-weight: 700; color: var(--cyan); }
+    .brand h1 { margin: 0; font-size: 15px; letter-spacing: 2.5px; font-weight: 700; color: var(--cyan); }
     .ver-tag {
       font-size: 9px; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px;
       border: 1px solid rgba(0,229,255,0.35); color: var(--cyan2); background: rgba(0,229,255,0.08);
     }
+    .hdr-pills { display: flex; align-items: center; gap: 5px; }
     .status-pill {
-      font-size: 10.5px; padding: 4px 9px; border-radius: 6px;
+      font-size: 10px; padding: 4px 8px; border-radius: 6px;
       border: 1px solid var(--border); background: var(--cyan-soft); color: var(--cyan);
-      cursor: pointer; font-weight: 600; letter-spacing: 0.3px;
+      cursor: pointer; font-weight: 600; letter-spacing: 0.2px;
     }
     .status-pill.pc-on { border-color: rgba(0,230,118,0.6); background: rgba(0,230,118,0.13); color: var(--green); }
+    .status-pill.perm-warn { border-color: rgba(255,186,66,0.6); background: rgba(255,186,66,0.13); color: var(--amber); }
     .hdr-telemetry {
       display: flex; align-items: center; justify-content: space-between;
       font-size: 10.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
       padding-top: 2px; border-top: 1px solid rgba(18, 67, 100, 0.45);
     }
     .hdr-telemetry b { color: var(--cyan2); font-weight: 600; }
+
+    /* Live Incoming Call HUD Banner */
+    .call-banner {
+      display: none; padding: 10px 12px; background: #0d2336;
+      border-bottom: 2px solid var(--green); gap: 8px; flex-direction: column;
+    }
+    .call-banner.active { display: flex; }
+    .call-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .call-who { font-size: 13.5px; font-weight: 700; color: var(--green); }
+    .call-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .call-btn {
+      padding: 9px; border-radius: 8px; border: none; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .call-btn.ans { background: var(--green); color: #04180d; }
+    .call-btn.rej { background: var(--red); color: #fff; }
 
     main { flex: 1; overflow: hidden; position: relative; }
     .pane {
@@ -86,13 +100,13 @@
     }
     .pane.active { display: flex; }
 
-    /* Desktop-matched HUD Core / Arc Reactor (GPU transform only, 60 FPS) */
+    /* Desktop-matched HUD Core */
     .hud-core-wrap {
       display: flex; flex-direction: column; align-items: center; padding: 4px 0 6px;
       flex-shrink: 0; position: relative;
     }
     .hud-core {
-      width: 96px; height: 96px; border-radius: 50%; cursor: pointer;
+      width: 92px; height: 92px; border-radius: 50%; cursor: pointer;
       position: relative; display: flex; align-items: center; justify-content: center;
       background: radial-gradient(circle, rgba(0,229,255,0.28) 0%, rgba(4,24,46,0.92) 64%, #030b18 100%);
       border: 1.5px solid var(--cyan);
@@ -105,12 +119,13 @@
     .hud-core.speaking { border-color: var(--cyan2); animation: pulse 0.72s ease-in-out infinite; }
     .core-center {
       position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center;
-      font-size: 24px; line-height: 1;
+      font-size: 23px; line-height: 1;
     }
     .core-sub { font-size: 8px; letter-spacing: 1.5px; color: var(--cyan2); margin-top: 3px; font-weight: 700; }
     .orb-state {
-      font-size: 11px; color: var(--muted); margin-top: 5px; letter-spacing: 0.4px;
+      font-size: 10.5px; color: var(--muted); margin-top: 5px; letter-spacing: 0.4px;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      text-align: center;
     }
     @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
@@ -131,7 +146,7 @@
       padding: 3px 2px 8px;
     }
     .msg {
-      max-width: 88%; padding: 9px 12px; border-radius: 10px; font-size: 13.5px;
+      max-width: 89%; padding: 9px 12px; border-radius: 10px; font-size: 13.5px;
       line-height: 1.44; white-space: pre-wrap; word-break: break-word;
       contain: layout style;
     }
@@ -145,10 +160,13 @@
       border-bottom-left-radius: 3px;
     }
     .msg img { max-width: 100%; border-radius: 8px; margin-top: 6px; display: block; border: 1px solid var(--border); }
-    .msg-actions { display: flex; gap: 7px; margin-top: 6px; }
+    .msg-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
     .mini-btn {
-      font-size: 10.5px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
+      font-size: 10.5px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
       background: rgba(0,229,255,0.1); color: var(--cyan); cursor: pointer; font-weight: 600;
+    }
+    .mini-btn.grant {
+      border-color: rgba(255,186,66,0.7); background: rgba(255,186,66,0.16); color: var(--amber);
     }
 
     .composer {
@@ -190,10 +208,27 @@
       border-bottom: 2px solid var(--cyan); border-right: 2px solid var(--cyan); border-bottom-right-radius: 4px;
     }
     .card-title {
-      font-size: 11px; text-transform: uppercase; letter-spacing: 1.3px; font-weight: 700;
+      font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; font-weight: 700;
       color: var(--cyan); margin: 0 0 9px; display: flex; justify-content: space-between; align-items: center;
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     }
+
+    /* Permissions Panel Rows */
+    .perm-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 9px;
+      padding: 9px 10px; border-radius: 8px; background: #061122;
+      border: 1px solid #143652; margin-bottom: 7px;
+    }
+    .perm-info { flex: 1; min-width: 0; }
+    .perm-name { font-size: 12.5px; font-weight: 700; color: var(--text); }
+    .perm-desc { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+    .perm-badge {
+      font-size: 10.5px; font-weight: 700; padding: 5px 9px; border-radius: 7px;
+      white-space: nowrap; border: 1px solid var(--border); cursor: pointer;
+    }
+    .perm-badge.ok { border-color: rgba(0,230,118,0.55); background: rgba(0,230,118,0.14); color: var(--green); }
+    .perm-badge.ask { border-color: rgba(255,186,66,0.7); background: rgba(255,186,66,0.16); color: var(--amber); }
+    .perm-badge.web { border-color: rgba(0,229,255,0.4); background: rgba(0,229,255,0.1); color: var(--cyan2); }
 
     /* HOLO DESK STYLES */
     .holo-stage {
@@ -236,14 +271,9 @@
       background: #061122; border: 1px solid #143c5c; border-left: 2.5px solid var(--cyan);
       border-radius: 8px; padding: 9px 10px; margin-bottom: 8px;
     }
-    .holo-card-hdr {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;
-    }
+    .holo-card-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
     .holo-card-title { font-size: 12.5px; font-weight: 700; color: var(--cyan2); }
-    .holo-card-body {
-      font-size: 12px; color: var(--text); white-space: pre-wrap; line-height: 1.42;
-      max-height: 150px; overflow-y: auto;
-    }
+    .holo-card-body { font-size: 12px; color: var(--text); white-space: pre-wrap; line-height: 1.42; max-height: 150px; overflow-y: auto; }
 
     .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
     .metric {
@@ -312,7 +342,7 @@
     .tab-btn {
       background: none; border: none; color: var(--muted); padding: 4px 2px;
       display: flex; flex-direction: column; align-items: center; gap: 2px;
-      font-size: 10px; letter-spacing: 0.4px; cursor: pointer; font-weight: 600;
+      font-size: 10px; letter-spacing: 0.3px; cursor: pointer; font-weight: 600;
     }
     .tab-btn .ti { font-size: 17px; }
     .tab-btn.active { color: var(--cyan); }
@@ -325,19 +355,34 @@
       <div class="brand">
         <div class="hud-hex">◈</div>
         <h1>J.A.R.V.I.S</h1>
-        <span class="ver-tag">HUD 2.0</span>
+        <span class="ver-tag">HUD 3.0</span>
       </div>
-      <div id="pcStatusPill" class="status-pill" onclick="checkPcPingSilent(true)">● MOBIL AI</div>
+      <div class="hdr-pills">
+        <div id="permStatusPill" class="status-pill perm-warn" onclick="openPermissionsTab()">🔐 Ruxsat</div>
+        <div id="pcStatusPill" class="status-pill" onclick="checkPcPingSilent(true)">● MOBIL</div>
+      </div>
     </div>
     <div class="hdr-telemetry">
       <span id="hdrClock">--:--:--</span>
       <span>CPU <b id="hdrCpu">--</b> · RAM <b id="hdrRam">--</b></span>
-      <span id="hdrHost">STANDALONE</span>
+      <span id="hdrHost">DEVICE AGENT</span>
     </div>
   </header>
 
+  <!-- LIVE INCOMING CALL HUD BANNER -->
+  <div id="callBanner" class="call-banner">
+    <div class="call-top">
+      <div class="call-who" id="callWho">📞 Kiruvchi qoʻngʻiroq…</div>
+      <span style="font-size:10.5px;color:var(--muted)">Ovoz bilan "koʻtar" deng</span>
+    </div>
+    <div class="call-btns">
+      <button class="call-btn ans" onclick="handleQuickCall('answer')">📞 Goʻshakni koʻtarish</button>
+      <button class="call-btn rej" onclick="handleQuickCall('end')">📵 Rad etish</button>
+    </div>
+  </div>
+
   <main>
-    <!-- TAB 1: SUHBAT (DESKTOP-MATCHED HUD CORE + VOICE/AI CHAT) -->
+    <!-- TAB 1: SUHBAT (VOICE & TEXT FULL DEVICE + PC AGENT) -->
     <section id="tab-ai" class="pane active">
       <div class="hud-core-wrap">
         <div id="orb" class="hud-core" title="Gapirish uchun bosing">
@@ -348,18 +393,18 @@
           </svg>
           <div class="core-center">
             <span id="orbIcon">🎙</span>
-            <span class="core-sub">ONLINE</span>
+            <span class="core-sub">AGENT</span>
           </div>
         </div>
         <div id="orbState" class="orb-state">OVOZLI BUYRUQ UCHUN MARKAZNI BOSING</div>
       </div>
 
       <div class="chips">
-        <button class="chip" onclick="quickAsk('Kompyuterda Holo Desk ni och')">◈ Holo och</button>
-        <button class="chip" onclick="quickAsk('Kompyuterim ekranini rasmga olib koʻrsat')">📸 Ekran</button>
-        <button class="chip" onclick="quickAsk('Kompyuterim holatini tekshirib ber')">📊 PC holati</button>
-        <button class="chip" onclick="quickAsk('Kompyuterda Chrome brauzerini och')">🚀 Chrome</button>
-        <button class="chip" onclick="quickAsk('Bugungi kun uchun qisqa reja tuzib ber')">💡 Reja</button>
+        <button class="chip" onclick="quickAsk('YouTube da qiziqarli musiqa qoʻy')">🎬 YouTube</button>
+        <button class="chip" onclick="quickAsk('Telegramimda kelgan oxirgi xabarlarni tahlil qilib aytib ber')">📩 TG Tahlil</button>
+        <button class="chip" onclick="quickAsk('Telefon fonarini yoq')">🔦 Fonar</button>
+        <button class="chip" onclick="quickAsk('Kompyuterda Holo Desk ni och')">◈ Holo</button>
+        <button class="chip" onclick="quickAsk('Kompyuterim ekranini rasmga olib koʻrsat')">📸 PC Ekran</button>
       </div>
 
       <div id="chatList" class="chat-list"></div>
@@ -373,12 +418,12 @@
       <div class="composer">
         <input type="file" id="imgInput" accept="image/*" capture="environment" style="display:none" />
         <button class="icon-btn" onclick="document.getElementById('imgInput').click()" title="Rasm / Kamera">📷</button>
-        <input type="text" id="chatInput" placeholder="Oʻzbek tilida yozing yoki buyruq bering..." autocomplete="off" />
+        <input type="text" id="chatInput" placeholder="YouTube, Telegram, qoʻngʻiroq yoki PC buyrugʻi..." autocomplete="off" />
         <button class="icon-btn primary" onclick="sendChat()" title="Yuborish">➤</button>
       </div>
     </section>
 
-    <!-- TAB 2: INTERACTIVE HOLO DESK (SYNCED WITH PC HOLO DESK!) -->
+    <!-- TAB 2: INTERACTIVE HOLO DESK -->
     <section id="tab-holo" class="pane">
       <div class="holo-stage" id="holoStage">
         <canvas id="holoCanvas"></canvas>
@@ -451,11 +496,31 @@
       </div>
     </section>
 
-    <!-- TAB 3: KOMPYUTER (PC REMOTE CONTROL) -->
+    <!-- TAB 3: DEVICE & PC PULT -->
     <section id="tab-pc" class="pane">
       <div class="card">
         <div class="card-title">
-          <span>💻 KOMPYUTER HOLATI</span>
+          <span>📱 SHU QURILMA PULTI (TELEFON / SAYT)</span>
+          <button class="mini-btn" onclick="openPermissionsTab()">🔐 Ruxsatlar</button>
+        </div>
+        <div class="btn-grid">
+          <button class="ctl-btn holo-accent" onclick="promptDevOp('play_youtube','YouTube da qaysi video yoki qoʻshiq qoʻyilsin?')"><span class="em">🎬</span>YouTube</button>
+          <button class="ctl-btn holo-accent" onclick="promptTelegramSend()"><span class="em">📨</span>TG Yozish</button>
+          <button class="ctl-btn holo-accent" onclick="quickAsk('Telegramimda kelgan oxirgi xabarlarni tahlil qilib aytib ber')"><span class="em">🧠</span>TG Tahlil</button>
+
+          <button class="ctl-btn" onclick="promptDevOp('make_call','Kimga yoki qaysi raqamga qoʻngʻiroq qilinsin?')"><span class="em">📞</span>Qoʻngʻiroq</button>
+          <button class="ctl-btn" onclick="runDevButton('answer_call','')"><span class="em">✅</span>Koʻtarish</button>
+          <button class="ctl-btn danger" onclick="runDevButton('end_call','')"><span class="em">📵</span>Oʻchirish</button>
+
+          <button class="ctl-btn" onclick="promptDevOp('open_app','Qaysi ilova ochilsin? (masalan: Instagram, Telegram, Xarita)')"><span class="em">📲</span>Ilova och</button>
+          <button class="ctl-btn" onclick="runDevButton('flashlight','toggle')"><span class="em">🔦</span>Fonar</button>
+          <button class="ctl-btn" onclick="promptDevOp('set_timer','Necha daqiqalik taymer oʻrnatilsin?')"><span class="em">⏱</span>Taymer</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>💻 UY KOMPYUTERI HOLATI</span>
           <button class="mini-btn" onclick="refreshPcMetrics(true)">🔄 Yangilash</button>
         </div>
         <div class="metrics">
@@ -466,61 +531,67 @@
       </div>
 
       <div class="card">
-        <div class="card-title"><span>🎛 TEZKOR PULT</span></div>
+        <div class="card-title"><span>🎛 KOMPYUTER PULTI</span></div>
         <div class="btn-grid">
           <button class="ctl-btn" onclick="runPcOp('screenshot','')"><span class="em">📸</span>Ekran</button>
           <button class="ctl-btn" onclick="runPcOp('camera','')"><span class="em">📷</span>Kamera</button>
-          <button class="ctl-btn" onclick="runPcOp('voice_report','')"><span class="em">📞</span>Ogʻzaki hisobot</button>
+          <button class="ctl-btn" onclick="runPcOp('voice_report','')"><span class="em">📞</span>Hisobot</button>
 
           <button class="ctl-btn holo-accent" onclick="runPcOp('holo_op','open')"><span class="em">◈</span>Holo Och</button>
-          <button class="ctl-btn" onclick="runPcOp('top_procs','')"><span class="em">🔥</span>Top Jarayon</button>
+          <button class="ctl-btn" onclick="runPcOp('top_procs','')"><span class="em">🔥</span>Top Dastur</button>
           <button class="ctl-btn" onclick="runPcOp('pomodoro_op','25')"><span class="em">🍅</span>Pomodoro</button>
 
-          <button class="ctl-btn" onclick="runPcOp('system_status','')"><span class="em">📊</span>Tizim</button>
-          <button class="ctl-btn" onclick="runPcOp('battery_disk','')"><span class="em">🔋</span>Disk / IP</button>
-          <button class="ctl-btn" onclick="runPcOp('net_status','')"><span class="em">🌐</span>Wi-Fi / Ping</button>
-
           <button class="ctl-btn" onclick="runPcOp('volume','down')"><span class="em">🔉</span>Ovoz -</button>
-          <button class="ctl-btn" onclick="runPcOp('volume','mute')"><span class="em">🔇</span>Mute</button>
+          <button class="ctl-btn" onclick="runPcOp('media','play')"><span class="em">⏯</span>Play/Pause</button>
           <button class="ctl-btn" onclick="runPcOp('volume','up')"><span class="em">🔊</span>Ovoz +</button>
 
-          <button class="ctl-btn" onclick="runPcOp('media','prev')"><span class="em">⏮</span>Oldingi</button>
-          <button class="ctl-btn" onclick="runPcOp('media','play')"><span class="em">⏯</span>Play/Pause</button>
-          <button class="ctl-btn" onclick="runPcOp('media','next')"><span class="em">⏭</span>Keyingi</button>
-
-          <button class="ctl-btn" onclick="runPcOp('brightness','down')"><span class="em">🔅</span>Yorqin -</button>
-          <button class="ctl-btn" onclick="runPcOp('brightness','up')"><span class="em">🔆</span>Yorqin +</button>
-          <button class="ctl-btn" onclick="runPcOp('list_apps','')"><span class="em">🪟</span>Oynalar</button>
-
-          <button class="ctl-btn" onclick="runPcOp('clipboard','')"><span class="em">📋</span>Bufer</button>
+          <button class="ctl-btn" onclick="promptPcOp('open_target','Kompyuterda qaysi dastur yoki sayt ochilsin?')"><span class="em">🚀</span>PC Ochish</button>
           <button class="ctl-btn" onclick="runPcOp('guard_op','toggle')"><span class="em">🛡</span>Qoʻriqchi</button>
-          <button class="ctl-btn" onclick="runPcOp('weather_op','')"><span class="em">🌤</span>Ob-havo</button>
-
-          <button class="ctl-btn" onclick="promptPcOp('open_target','Qaysi dastur yoki sayt ochilsin? (masalan: chrome)')"><span class="em">🚀</span>Ochish</button>
-          <button class="ctl-btn" onclick="promptPcOp('notify_desk','Kompyuter ekraniga xabar matni:')"><span class="em">🔔</span>Xabar</button>
           <button class="ctl-btn danger" onclick="runPcOp('lock_pc','')"><span class="em">🔒</span>Qulflash</button>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-title"><span>📟 TERMINAL NATIJASI</span></div>
-        <div id="pcOutput" class="pc-output">Kompyuterga avtomatik ulanish tayyor. Tugmani bosing.</div>
+        <div class="card-title"><span>📟 NATIJA</span></div>
+        <div id="pcOutput" class="pc-output">Qurilma yoki kompyuter pultidan buyruq tanlang.</div>
         <div id="pcMedia" class="pc-media"></div>
       </div>
     </section>
 
-    <!-- TAB 4: VAZIFALAR / QAYDLAR -->
-    <section id="tab-notes" class="pane">
+    <!-- TAB 4: PERMISSIONS PANEL (DEDICATED!) -->
+    <section id="tab-perms" class="pane">
       <div class="card">
         <div class="card-title">
-          <span>📝 SHAXSIY VAZIFA VA QAYDLAR</span>
-          <button class="mini-btn" onclick="syncNotesFromPc()">☁️ PC sinxron</button>
+          <span>🔐 QURILMA RUXSATLARI PANELI</span>
+          <button class="mini-btn" onclick="refreshPermissionsUI()">🔄 Tekshir</button>
         </div>
-        <div class="composer" style="border:none; padding:0 0 10px;">
-          <input type="text" id="noteInput" placeholder="Yangi vazifa yoki qayd yozing..." />
-          <button class="icon-btn primary" onclick="addLocalNote()">＋</button>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.4;">
+          JARVIS telefoningiz va ilovalaringizni ovozli/matnli boshqarishi uchun kerakli ruxsatlarni yoqing. Har bir ruxsat faqat sizning nazoratingizda ishlaydi.
         </div>
-        <div id="notesList"></div>
+
+        <div id="permList"></div>
+
+        <button id="grantAllBtn" class="full-btn" onclick="requestPermFromUI('all')">⚡ Barcha asosiy ruxsatlarni soʻrash</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🔔 JONLI XABARDORLIK VA TAHLIL SOZLAMALARI</span></div>
+        <div class="field row-between">
+          <label style="margin:0;color:var(--text);font-size:12.5px">📞 Kiruvchi qoʻngʻiroqni JARVIS ovozli aytsin</label>
+          <input type="checkbox" id="chkAnnounceCalls" style="width:20px;height:20px" onchange="saveDevicePrefs()" />
+        </div>
+        <div class="field row-between" style="margin-bottom:0">
+          <label style="margin:0;color:var(--text);font-size:12.5px">📩 Kelgan Telegram xabarlarini ovozli aytsin</label>
+          <input type="checkbox" id="chkAnnounceTg" style="width:20px;height:20px" onchange="saveDevicePrefs()" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📩 SOʻNGGI TELEGRAM XABARLARI</span>
+          <button class="mini-btn" onclick="analyzeTelegramNow()">🧠 AI Tahlil</button>
+        </div>
+        <div id="tgFeedList" style="font-size:12px;color:var(--muted);">Telegram xabarlari kelganda shu yerda koʻrinadi va JARVIS tahlil qilib beradi.</div>
       </div>
     </section>
 
@@ -567,25 +638,26 @@
   </main>
 
   <nav>
-    <button class="tab-btn active" onclick="switchTab('ai', this)"><span class="ti">🎙</span>SUHBAT</button>
-    <button class="tab-btn" onclick="switchTab('holo', this)"><span class="ti">◈</span>HOLO</button>
-    <button class="tab-btn" onclick="switchTab('pc', this)"><span class="ti">💻</span>PC PULT</button>
-    <button class="tab-btn" onclick="switchTab('notes', this)"><span class="ti">📝</span>QAYDLAR</button>
-    <button class="tab-btn" onclick="switchTab('settings', this)"><span class="ti">⚙</span>SOZLAMA</button>
+    <button class="tab-btn active" data-tab="ai" onclick="switchTab('ai', this)"><span class="ti">🎙</span>SUHBAT</button>
+    <button class="tab-btn" data-tab="holo" onclick="switchTab('holo', this)"><span class="ti">◈</span>HOLO</button>
+    <button class="tab-btn" data-tab="pc" onclick="switchTab('pc', this)"><span class="ti">📱</span>PULT</button>
+    <button class="tab-btn" data-tab="perms" onclick="switchTab('perms', this)"><span class="ti">🔐</span>RUXSAT</button>
+    <button class="tab-btn" data-tab="settings" onclick="switchTab('settings', this)"><span class="ti">⚙</span>SOZLAMA</button>
   </nav>
 </div>
 
 <script>
 const LS_CFG = 'jarvis_mobile_cfg_v1';
 const LS_CHAT = 'jarvis_mobile_chat_v1';
-const LS_NOTES = 'jarvis_mobile_notes_v1';
 const LS_HOLO = 'jarvis_mobile_holo_v2';
+const LS_DEV = 'jarvis_device_prefs_v3';
 const DISCOVERY_URL = 'https://raw.githubusercontent.com/iCoder0198/jarvis-mobile/main/live_endpoint.json';
 
 let cfg = { geminiKey: '', lang: 'uz-UZ', autoSpeak: true, pcUrl: '', pcToken: '' };
+let devPrefs = { announceCalls: true, announceTelegram: true };
 let chatHistory = [];
-let notes = [];
 let localHoloCards = [];
+let recentTgMessages = [];
 let attachedImage = null;
 let recognition = null;
 let isListening = false;
@@ -594,8 +666,11 @@ let currentAudio = null;
 let sharedAudioEl = null;
 let pcOnline = false;
 let activeTab = 'ai';
+let activeCallState = 'IDLE';
 
-async function fetchTimed(url, opts = {}, ms = 6000) {
+const isAndroidApp = () => Boolean(window.JarvisAndroid && typeof window.JarvisAndroid.deviceAction === 'function');
+
+async function fetchTimed(url, opts = {}, ms = 9000) {
   const ctrl = new AbortController();
   const id = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -607,10 +682,7 @@ async function fetchTimed(url, opts = {}, ms = 6000) {
 
 function updateLiveClock() {
   const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-  const t = `${hh}:${mm}:${ss}`;
+  const t = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
   const hc = document.getElementById('hdrClock');
   if (hc) hc.textContent = t;
   const holoC = document.getElementById('holoClock');
@@ -622,8 +694,8 @@ setInterval(updateLiveClock, 1000);
 
 function loadState() {
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS_CFG) || '{}')); } catch {}
+  try { Object.assign(devPrefs, JSON.parse(localStorage.getItem(LS_DEV) || '{}')); } catch {}
   try { chatHistory = JSON.parse(localStorage.getItem(LS_CHAT) || '[]'); } catch { chatHistory = []; }
-  try { notes = JSON.parse(localStorage.getItem(LS_NOTES) || '[]'); } catch { notes = []; }
   try { localHoloCards = JSON.parse(localStorage.getItem(LS_HOLO) || '[]'); } catch { localHoloCards = []; }
 
   const q = new URLSearchParams(location.search);
@@ -641,17 +713,19 @@ function loadState() {
   document.getElementById('cfgAutoSpeak').checked = cfg.autoSpeak !== false;
   document.getElementById('cfgPcUrl').value = cfg.pcUrl || '';
   document.getElementById('cfgPcToken').value = cfg.pcToken || '';
+  document.getElementById('chkAnnounceCalls').checked = devPrefs.announceCalls !== false;
+  document.getElementById('chkAnnounceTg').checked = devPrefs.announceTelegram !== false;
 
   if (chatHistory.length === 0) {
     chatHistory.push({
       role: 'bot',
-      text: 'Assalomu alaykum, Dilshod aka! Men J.A.R.V.I.S Mobile HUD 2.0.\nEndi kompyuteringizdagi kabi jonli ◈ HOLO Desk, ovozli AI va toʻliq masofaviy PC pult qoʻlingizda!'
+      text: 'Assalomu alaykum, Dilshod aka! Men J.A.R.V.I.S HUD 3.0.\nEndi 🔐 RUXSAT boʻlimidan ruxsat bersangiz, telefoningizdagi YouTube, Telegram, qoʻngʻiroqlarga javob berish va kelgan xabarlarni tahlil qilishni toʻliq ovozli boshqara olaman!'
     });
   }
   updateLiveClock();
   renderChat();
-  renderNotes();
   renderHoloPanels(localHoloCards);
+  refreshPermissionsUI();
   checkPcPingSilent(false);
 }
 
@@ -666,15 +740,24 @@ function saveSettings() {
   alert('✅ Sozlamalar saqlandi!');
 }
 
+function saveDevicePrefs() {
+  devPrefs.announceCalls = document.getElementById('chkAnnounceCalls').checked;
+  devPrefs.announceTelegram = document.getElementById('chkAnnounceTg').checked;
+  localStorage.setItem(LS_DEV, JSON.stringify(devPrefs));
+  try { window.JarvisAndroid?.setDevicePrefs(devPrefs.announceCalls, devPrefs.announceTelegram); } catch {}
+}
+
 function quickPairFromLink() {
-  const raw = prompt('Telegramdagi 4G/HTTPS JARVIS havolasini shu yerga qoʻying (paste):');
+  const raw = prompt('Telegramdagi JARVIS havolasini shu yerga qoʻying (paste):');
   if (!raw) return;
   try {
     const u = new URL(raw.trim());
     const pc = u.searchParams.get('pc');
     const tok = u.searchParams.get('token');
+    const gk = u.searchParams.get('gkey');
     if (pc) document.getElementById('cfgPcUrl').value = pc;
     if (tok) document.getElementById('cfgPcToken').value = tok;
+    if (gk) document.getElementById('cfgGeminiKey').value = gk;
     saveSettings();
     setTimeout(() => checkPcPingSilent(true), 200);
   } catch {
@@ -688,6 +771,11 @@ function clearChatHistory() {
   renderChat();
 }
 
+function openPermissionsTab() {
+  const btn = document.querySelector('nav .tab-btn[data-tab="perms"]');
+  switchTab('perms', btn);
+}
+
 function switchTab(id, btn) {
   activeTab = id;
   document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
@@ -695,14 +783,308 @@ function switchTab(id, btn) {
   document.getElementById('tab-' + id).classList.add('active');
   if (btn) btn.classList.add('active');
   if (id === 'pc') refreshPcMetrics(false);
-  if (id === 'holo') {
-    startHoloLoop();
-    refreshHoloData(false);
+  if (id === 'perms') { refreshPermissionsUI(); loadTelegramFeed(); }
+  if (id === 'holo') { startHoloLoop(); refreshHoloData(false); }
+  else { stopHoloLoop(); }
+}
+
+// ── PERMISSIONS PANEL (ANDROID NATIVE + WEB BROWSER) ────────────────────────
+function getNativePerms() {
+  if (!isAndroidApp()) return null;
+  try { return JSON.parse(window.JarvisAndroid.getPermissionsJson()); } catch { return null; }
+}
+
+async function refreshPermissionsUI() {
+  const box = document.getElementById('permList');
+  const pill = document.getElementById('permStatusPill');
+  const grantAll = document.getElementById('grantAllBtn');
+  const native = getNativePerms();
+
+  const rows = [];
+  if (native) {
+    grantAll.style.display = 'block';
+    const callsOk = Boolean(native.phone_state && native.answer_calls && native.contacts);
+    rows.push({
+      key: 'media', icon: '🎙', name: 'Mikrofon va Kamera',
+      desc: 'Ovozli buyruqlar, kamera tahlili va fonar boshqaruvi',
+      ok: Boolean(native.mic && native.camera)
+    });
+    rows.push({
+      key: 'calls', icon: '📞', name: 'Qoʻngʻiroq va Kontaktlar',
+      desc: 'Kiruvchi qoʻngʻiroqni aytish, "goʻshakni koʻtar / rad et" va kontaktga qoʻngʻiroq qilish',
+      ok: callsOk
+    });
+    rows.push({
+      key: 'notification_listener', icon: '📩', name: 'Telegram va Xabarlar Tahlili',
+      desc: 'Kelgan Telegram xabarlarini ovozli aytish, AI tahlil qilish va tezkor javob yozish',
+      ok: Boolean(native.notification_listener)
+    });
+    rows.push({
+      key: 'accessibility', icon: '🤖', name: 'Ilovalarni Avto-Boshqarish',
+      desc: 'YouTube birinchi videoni yoqish, Telegram yuborish, Uyga/Orqaga/Qulflash tugmalari',
+      ok: Boolean(native.accessibility)
+    });
+    const grantedCount = rows.filter(r => r.ok).length;
+    pill.textContent = grantedCount === rows.length ? '🔐 4/4 OK' : `🔐 ${grantedCount}/4`;
+    pill.className = grantedCount >= 3 ? 'status-pill pc-on' : 'status-pill perm-warn';
+    document.getElementById('chkAnnounceCalls').checked = native.announce_calls !== false;
+    document.getElementById('chkAnnounceTg').checked = native.announce_telegram !== false;
   } else {
-    stopHoloLoop();
+    grantAll.style.display = 'none';
+    let micOk = false, notifOk = false;
+    try {
+      if (navigator.permissions) {
+        const ms = await navigator.permissions.query({ name: 'microphone' }).catch(() => null);
+        micOk = ms?.state === 'granted';
+      }
+      notifOk = ('Notification' in window) && Notification.permission === 'granted';
+    } catch {}
+    rows.push({
+      key: 'web_mic', icon: '🎙', name: 'Brauzer Mikrofoni',
+      desc: 'Sayt orqali ovozli suhbat va buyruqlar',
+      ok: micOk
+    });
+    rows.push({
+      key: 'web_notif', icon: '🔔', name: 'Brauzer Bildirishnomasi',
+      desc: 'Saytda JARVIS eslatmalari va xabarlarni koʻrsatish',
+      ok: notifOk
+    });
+    rows.push({
+      key: 'web_links', icon: '🚀', name: 'YouTube / Telegram / Sayt Ochish',
+      desc: 'Brauzer va qurilma havolalari orqali YouTube, Telegram, qoʻngʻiroq va saytlarni ochish',
+      ok: true
+    });
+    rows.push({
+      key: 'apk_only', icon: '📲', name: 'Goʻshak koʻtarish & Telegram fon tahlili',
+      desc: 'Android tizim qoidasiga koʻra bu 2 funksiya faqat oʻrnatilgan J.A.R.V.I.S APK ilovasida ishlaydi',
+      ok: false, webOnly: true
+    });
+    pill.textContent = '🌐 WEB';
+    pill.className = 'status-pill';
+  }
+
+  const frag = document.createDocumentFragment();
+  rows.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'perm-row';
+    const info = document.createElement('div');
+    info.className = 'perm-info';
+    const nm = document.createElement('div');
+    nm.className = 'perm-name';
+    nm.textContent = `${r.icon} ${r.name}`;
+    const ds = document.createElement('div');
+    ds.className = 'perm-desc';
+    ds.textContent = r.desc;
+    info.append(nm, ds);
+
+    const btn = document.createElement('button');
+    if (r.webOnly) {
+      btn.className = 'perm-badge web';
+      btn.textContent = '📦 APK kerak';
+      btn.onclick = () => window.open('https://github.com/iCoder0198/jarvis-mobile/releases/latest/download/JARVIS-Mobile.apk', '_blank');
+    } else if (r.ok) {
+      btn.className = 'perm-badge ok';
+      btn.textContent = '🟢 Yoqilgan';
+      btn.onclick = () => requestPermFromUI(r.key);
+    } else {
+      btn.className = 'perm-badge ask';
+      btn.textContent = '🔓 Ruxsat ber';
+      btn.onclick = () => requestPermFromUI(r.key);
+    }
+    row.append(info, btn);
+    frag.appendChild(row);
+  });
+  box.replaceChildren(frag);
+}
+
+async function requestPermFromUI(which) {
+  if (isAndroidApp()) {
+    window.JarvisAndroid.requestPermission(which);
+    setTimeout(refreshPermissionsUI, 1200);
+    return;
+  }
+  if (which === 'web_mic') {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      s.getTracks().forEach(t => t.stop());
+      alert('✅ Mikrofon ruxsati berildi!');
+    } catch (e) { alert('Mikrofon rad etildi: ' + e.message); }
+    refreshPermissionsUI();
+  } else if (which === 'web_notif') {
+    if ('Notification' in window) {
+      const p = await Notification.requestPermission();
+      alert(p === 'granted' ? '✅ Bildirishnoma ruxsati berildi!' : 'Bildirishnoma rad etildi.');
+    }
+    refreshPermissionsUI();
   }
 }
 
+window.onJarvisPermissionsChanged = () => {
+  refreshPermissionsUI();
+  if (activeTab === 'perms') loadTelegramFeed();
+};
+
+// ── LIVE INCOMING CALL & TELEGRAM NOTIFICATION HANDLERS ─────────────────────
+window.onJarvisIncomingCall = (rawJson) => {
+  try {
+    const d = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    activeCallState = d.state || 'IDLE';
+    const banner = document.getElementById('callBanner');
+    const whoEl = document.getElementById('callWho');
+    if (activeCallState === 'RINGING') {
+      const who = d.name || d.number || 'Nomaʼlum raqam';
+      whoEl.textContent = `📞 Qoʻngʻiroq: ${who}`;
+      banner.classList.add('active');
+      appendChat({
+        role: 'bot',
+        text: `📞 KIRUVCHI QOʻNGʻIROQ: ${who}\n"Goʻshakni koʻtar" yoki "Rad et" deb ayting!`
+      });
+    } else {
+      banner.classList.remove('active');
+    }
+  } catch {}
+};
+
+function handleQuickCall(kind) {
+  const res = runNativeDeviceAction(kind === 'answer' ? 'answer_call' : 'end_call', '');
+  appendChat({ role: 'bot', text: res.text, needPerm: res.need_permission || '' });
+  if (res.ok) document.getElementById('callBanner').classList.remove('active');
+}
+
+window.onJarvisNotification = (rawJson) => {
+  try {
+    const d = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    if (!d.is_telegram) return;
+    recentTgMessages.unshift(d);
+    if (recentTgMessages.length > 30) recentTgMessages = recentTgMessages.slice(0, 30);
+    if (activeTab === 'perms') renderTgFeed(recentTgMessages);
+
+    if (d.announce !== false && devPrefs.announceTelegram !== false) {
+      const summary = `📩 Telegram (${d.sender}): ${d.text}`;
+      appendChat({ role: 'bot', text: summary });
+      if (cfg.autoSpeak) {
+        speakText(`Dilshod aka, Telegramdan ${d.sender} yozdi: ${String(d.text || '').slice(0, 140)}`);
+      }
+    }
+  } catch {}
+};
+
+function loadTelegramFeed() {
+  if (!isAndroidApp()) return;
+  const res = runNativeDeviceAction('get_telegram_messages', '15');
+  if (res.ok && res.data && Array.isArray(res.data.messages)) {
+    recentTgMessages = res.data.messages;
+    renderTgFeed(recentTgMessages);
+  }
+}
+
+function renderTgFeed(list) {
+  const box = document.getElementById('tgFeedList');
+  if (!list || !list.length) {
+    box.textContent = 'Hozircha yangi Telegram xabarlari qayd etilmagan. Xabar kelishi bilan bu yerda koʻrinadi.';
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  list.slice(0, 10).forEach(m => {
+    const el = document.createElement('div');
+    el.className = 'note-row';
+    el.style.flexDirection = 'column';
+    el.style.alignItems = 'flex-start';
+    el.style.gap = '3px';
+    const top = document.createElement('div');
+    top.style.cssText = 'font-size:11.5px;color:var(--cyan2);font-weight:700;';
+    top.textContent = `💬 ${m.sender} ${m.time ? '· ' + m.time : ''}`;
+    const txt = document.createElement('div');
+    txt.style.cssText = 'font-size:12px;color:var(--text);';
+    txt.textContent = m.text || '';
+    el.append(top, txt);
+    frag.appendChild(el);
+  });
+  box.replaceChildren(frag);
+}
+
+function analyzeTelegramNow() {
+  const btn = document.querySelector('nav .tab-btn[data-tab="ai"]');
+  switchTab('ai', btn);
+  quickAsk('Telegramimda kelgan oxirgi xabarlarni tahlil qilib, eng muhimlarini aytib ber');
+}
+
+// ── UNIFIED DEVICE EXECUTION (ANDROID NATIVE + WEB FALLBACK) ────────────────
+function runNativeDeviceAction(action, arg) {
+  if (isAndroidApp()) {
+    try {
+      return JSON.parse(window.JarvisAndroid.deviceAction(action, String(arg || '')));
+    } catch (e) {
+      return { ok: false, text: 'Android xatosi: ' + e.message };
+    }
+  }
+  // Web Browser / Site Fallback
+  const a = String(action || '').toLowerCase();
+  const v = String(arg || '').trim();
+  if (a === 'play_youtube') {
+    const u = v ? 'https://www.youtube.com/results?search_query=' + encodeURIComponent(v) : 'https://www.youtube.com';
+    window.open(u, '_blank');
+    return { ok: true, text: `🎬 YouTube ochildi: "${v || 'Bosh sahifa'}"` };
+  }
+  if (a === 'send_telegram') {
+    const [target, msg] = v.split('|').map(s => (s || '').trim());
+    const clean = (target || '').replace(/^@/, '');
+    const enc = encodeURIComponent(msg || '');
+    const u = /^[A-Za-z0-9_]{4,40}$/.test(clean)
+      ? `https://t.me/${clean}${enc ? '?text=' + enc : ''}`
+      : `https://t.me/share/url?url=&text=${enc}`;
+    window.open(u, '_blank');
+    return { ok: true, text: `📨 Telegram ochildi (${target || 'Kontakt tanlang'})` };
+  }
+  if (a === 'make_call') {
+    window.location.href = 'tel:' + encodeURIComponent(v);
+    return { ok: true, text: `📞 Qoʻngʻiroq oynasi ochildi: ${v}` };
+  }
+  if (a === 'open_url') {
+    const u = v.startsWith('http') ? v : 'https://' + v;
+    window.open(u, '_blank');
+    return { ok: true, text: `🌐 Sayt ochildi: ${u}` };
+  }
+  if (a === 'open_app') {
+    const low = v.toLowerCase();
+    const map = {
+      youtube: 'https://www.youtube.com', telegram: 'https://web.telegram.org',
+      instagram: 'https://www.instagram.com', whatsapp: 'https://web.whatsapp.com',
+      maps: 'https://maps.google.com', xarita: 'https://maps.google.com',
+      google: 'https://www.google.com'
+    };
+    const hit = Object.keys(map).find(k => low.includes(k));
+    if (hit) { window.open(map[hit], '_blank'); return { ok: true, text: `🚀 ${v} sayti ochildi.` }; }
+    return { ok: false, text: `🌐 Brauzerda "${v}" ilovasini toʻgʻridan-toʻgʻri ochib boʻlmaydi — J.A.R.V.I.S Android APK da barcha telefon ilovalari ochiladi.` };
+  }
+  if (a === 'answer_call' || a === 'end_call' || a === 'get_telegram_messages' || a === 'get_notifications' || a === 'flashlight') {
+    return { ok: false, text: '📲 Bu funksiya (qoʻngʻiroqqa javob berish, fon Telegram tahlili, fonar) telefoningizga oʻrnatilgan J.A.R.V.I.S Android APK ilovasida ishlaydi!' };
+  }
+  return { ok: false, text: 'Bu buyruq brauzerda qoʻllab-quvvatlanmaydi (APK dan foydalaning).' };
+}
+
+function promptDevOp(action, q) {
+  const v = prompt(q);
+  if (v !== null && v.trim()) runDevButton(action, v.trim());
+}
+
+function promptTelegramSend() {
+  const who = prompt('Telegramda kimga yozilsin? (ism yoki @username):');
+  if (!who || !who.trim()) return;
+  const txt = prompt(`${who} ga nima deb yozilsin?`);
+  if (!txt || !txt.trim()) return;
+  runDevButton('send_telegram', `${who.trim()}|${txt.trim()}`);
+}
+
+function runDevButton(action, arg) {
+  const res = runNativeDeviceAction(action, arg);
+  document.getElementById('pcOutput').textContent = res.text || 'Bajarildi.';
+  if (res.need_permission && confirm(res.text + '\n\nHozir ruxsat berish oynasini ochaymi?')) {
+    requestPermFromUI(res.need_permission);
+  }
+}
+
+// ── UI & CHAT HELPERS ───────────────────────────────────────────────────────
 function setOrb(state, label) {
   const orb = document.getElementById('orb');
   const icon = document.getElementById('orbIcon');
@@ -729,6 +1111,13 @@ function makeMsgEl(m) {
     b.textContent = '🔊 Oʻqish';
     b.onclick = () => { unlockAudio(); speakText(m.text); };
     acts.appendChild(b);
+    if (m.needPerm) {
+      const pb = document.createElement('button');
+      pb.className = 'mini-btn grant';
+      pb.textContent = '🔐 Ruxsat berish';
+      pb.onclick = () => requestPermFromUI(m.needPerm);
+      acts.appendChild(pb);
+    }
     div.appendChild(acts);
   }
   return div;
@@ -777,16 +1166,15 @@ function clearAttach() {
   attachedImage = null;
   document.getElementById('attachPreview').style.display = 'none';
 }
-
 function quickAsk(txt) {
   document.getElementById('chatInput').value = txt;
   sendChat();
 }
-
 document.getElementById('chatInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') sendChat();
 });
 
+// ── GEMINI AI DUAL-TOOL ENGINE (DEVICE CONTROL + PC CONTROL) ────────────────
 const GEMINI_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
@@ -794,76 +1182,91 @@ const GEMINI_MODELS = [
   'gemini-3.5-flash'
 ];
 
-const PC_TOOL_DECL = [{
-  functionDeclarations: [{
-    name: 'pc_control',
-    description: 'Control Dilshod aka\'s Windows PC remotely: open/close Holo Desk (holo_op), open/close apps or URLs, take screenshot or webcam photo, check CPU/RAM/battery/network/windows/top processes, start Pomodoro timer, adjust volume/brightness/media, read/set clipboard, show screen notification, toggle Guard Mode, lock PC, check weather, or send spoken voice report.',
-    parameters: {
-      type: 'OBJECT',
-      properties: {
-        action: {
-          type: 'STRING',
-          enum: [
-            'holo_op', 'open_target', 'close_app', 'screenshot', 'camera',
-            'system_status', 'battery_disk', 'net_status', 'list_apps', 'top_procs',
-            'pomodoro_op', 'volume', 'brightness', 'media', 'clipboard',
-            'notify_desk', 'lock_pc', 'guard_op', 'weather_op', 'voice_report'
-          ]
-        },
-        arg: {
-          type: 'STRING',
-          description: 'Optional argument, e.g. for holo_op: "open", "close", "overlay", "camera", "card Title|Text"; for open_target: "chrome"; for volume: "50","up","down","mute"; for pomodoro_op: "25" or "stop".'
-        }
+const DEVICE_TOOL_DECL = {
+  name: 'device_control',
+  description: 'Control THIS current phone/device and its installed apps: play videos/music on YouTube (play_youtube), send/reply Telegram messages (send_telegram with "recipient|message"), answer or reject incoming phone calls (answer_call, end_call), make a phone call to a contact or number (make_call), read & analyze recent incoming Telegram messages (analyze_telegram), read phone notifications (read_notifications), open any phone app like Instagram/WhatsApp/Camera/Maps/Telegram (open_app), adjust phone volume (set_volume), toggle flashlight (flashlight), set alarm/timer (set_alarm, set_timer), open website (open_url), open Wi-Fi/Bluetooth settings (open_settings), or navigate phone Home/Back/Lock (system_nav).',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      action: {
+        type: 'STRING',
+        enum: [
+          'play_youtube', 'send_telegram', 'answer_call', 'end_call', 'make_call',
+          'analyze_telegram', 'read_notifications', 'open_app', 'set_volume',
+          'flashlight', 'set_alarm', 'set_timer', 'open_url', 'open_settings', 'system_nav'
+        ]
       },
-      required: ['action']
-    }
-  }]
-}];
-
-async function discoverLatestPcUrl() {
-  try {
-    const res = await fetchTimed(DISCOVERY_URL + '?t=' + Date.now(), { cache: 'no-store' }, 5000);
-    if (!res.ok) return false;
-    const d = await res.json();
-    const fresh = String(d.url || '').trim().replace(/\/+$/, '');
-    if (fresh && fresh.startsWith('https://') && fresh !== cfg.pcUrl) {
-      cfg.pcUrl = fresh;
-      localStorage.setItem(LS_CFG, JSON.stringify(cfg));
-      const inp = document.getElementById('cfgPcUrl');
-      if (inp) inp.value = fresh;
-      return true;
-    }
-    return Boolean(fresh);
-  } catch {
-    return false;
+      arg: {
+        type: 'STRING',
+        description: 'Argument string. For play_youtube: search query/song/video title. For send_telegram: "NameOrUsername|Message text". For make_call: contact name or phone number. For open_app: app name. For set_volume: "up","down","mute","max" or "0-100". For flashlight: "on","off","toggle". For set_alarm: "07:30". For set_timer: minutes e.g. "10". For system_nav: "home","back","recents","notifications","lock".'
+      }
+    },
+    required: ['action']
   }
+};
+
+const PC_TOOL_DECL = {
+  name: 'pc_control',
+  description: 'Control Dilshod aka\'s HOME WINDOWS PC remotely (only when user mentions computer/PC/kompyuter or Holo Desk): open/close Holo Desk (holo_op), open/close PC apps, take PC screenshot/webcam, check PC CPU/RAM/battery/network/windows/top processes, Pomodoro, PC volume/brightness/media, clipboard, desktop notification, Guard Mode, lock PC, weather, voice report.',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      action: {
+        type: 'STRING',
+        enum: [
+          'holo_op', 'open_target', 'close_app', 'screenshot', 'camera',
+          'system_status', 'battery_disk', 'net_status', 'list_apps', 'top_procs',
+          'pomodoro_op', 'volume', 'brightness', 'media', 'clipboard',
+          'notify_desk', 'lock_pc', 'guard_op', 'weather_op', 'voice_report'
+        ]
+      },
+      arg: { type: 'STRING' }
+    },
+    required: ['action']
+  }
+};
+
+async function callGeminiRaw(bodyObj, timeoutMs = 15000) {
+  const body = JSON.stringify(bodyObj);
+  let lastErr = 'Gemini API xatosi';
+  for (const model of GEMINI_MODELS) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(cfg.geminiKey)}`;
+    try {
+      const res = await fetchTimed(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, timeoutMs);
+      const data = await res.json();
+      if (!res.ok) {
+        lastErr = data.error?.message || `HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403) break;
+        continue;
+      }
+      return data;
+    } catch (e) {
+      lastErr = e.name === 'AbortError' ? 'Vaqt tugadi (timeout)' : (e.message || String(e));
+    }
+  }
+  throw new Error(lastErr);
 }
 
-async function pcFetchJson(path, opts = {}, timeoutMs = 15000, allowRediscover = true) {
-  if (!cfg.pcToken) throw new Error('Kompyuter tokeni kiritilmagan. ⚙ Sozlamada Telegram havolasini 1 marta kiriting.');
-  if (!cfg.pcUrl) await discoverLatestPcUrl();
-  if (!cfg.pcUrl) throw new Error('Kompyuter manzili topilmadi. Kompyuterda JARVIS yoqilganini tekshiring.');
-  const headers = Object.assign({ 'X-Jarvis-Token': cfg.pcToken }, opts.headers || {});
-  try {
-    const res = await fetchTimed(cfg.pcUrl + path, { ...opts, headers }, timeoutMs);
-    const d = await res.json();
-    if (!res.ok) throw new Error(d.detail || 'PC xatosi');
-    updatePcPill(true);
-    return d;
-  } catch (err) {
-    if (allowRediscover && await discoverLatestPcUrl()) {
-      return await pcFetchJson(path, opts, timeoutMs, false);
+async function executeDeviceTool(action, arg) {
+  if (action === 'analyze_telegram' || action === 'read_notifications') {
+    const nativeAct = action === 'analyze_telegram' ? 'get_telegram_messages' : 'get_notifications';
+    const raw = runNativeDeviceAction(nativeAct, '20');
+    if (!raw.ok) return { text: raw.text, needPerm: raw.need_permission || '' };
+    const msgs = (raw.data && raw.data.messages) || [];
+    if (!msgs.length) {
+      return { text: '📩 Hozircha yangi kelgan Telegram xabarlari topilmadi. Xabar kelishi bilan ularni saqlab tahlil qilib beraman!' };
     }
-    throw err;
+    // Ask Gemini to analyze the captured messages in Uzbek!
+    const compact = msgs.slice(0, 20).map((m, i) => `${i + 1}. [${m.time || ''}] ${m.sender}: ${m.text}`).join('\n');
+    const summaryData = await callGeminiRaw({
+      system_instruction: { parts: [{ text: 'Sen J.A.R.V.I.S san. Foydalanuvchining telefonga kelgan Telegram xabarlarini oʻzbek tilida qisqa, tushunarli tahlil qilib ber: kim yozgan, qaysi xabar muhim va kimga javob yozish kerakligini ayt.' }] },
+      contents: [{ role: 'user', parts: [{ text: 'Mana kelgan oxirgi xabarlar:\n' + compact }] }]
+    }, 15000);
+    const out = (summaryData.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n').trim();
+    return { text: out || ('📩 Oxirgi xabarlar:\n' + compact) };
   }
-}
-
-async function execPcApi(action, arg = '') {
-  return await pcFetchJson('/api/op', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, arg: arg || '' })
-  }, 18000);
+  const res = runNativeDeviceAction(action, arg);
+  return { text: res.text || '✅ Bajarildi.', needPerm: res.need_permission || '' };
 }
 
 async function sendChat() {
@@ -873,9 +1276,23 @@ async function sendChat() {
   if (!text && !attachedImage) return;
   inp.value = '';
 
+  // Ultra-fast <50ms local call answer/reject interceptor when a call is actively ringing!
+  const low = text.toLowerCase();
+  if (activeCallState === 'RINGING' && isAndroidApp()) {
+    if (/(ko.?tar|javob ber|ol\b|qabul qil|answer)/.test(low)) {
+      appendChat({ role: 'user', text });
+      handleQuickCall('answer');
+      return;
+    }
+    if (/(o.?chir|rad et|tashla|bekor|uzib|reject|decline)/.test(low)) {
+      appendChat({ role: 'user', text });
+      handleQuickCall('end');
+      return;
+    }
+  }
+
   const imgSnap = attachedImage;
   clearAttach();
-
   appendChat({ role: 'user', text: text || '📷 Rasmni tahlil qil', img: imgSnap ? imgSnap.dataUrl : null });
   setOrb('thinking', 'JARVIS tahlil qilmoqda…');
 
@@ -883,7 +1300,7 @@ async function sendChat() {
     const isHttpsMixed = location.protocol === 'https:' && cfg.pcUrl && cfg.pcUrl.startsWith('http://');
     if (cfg.geminiKey) {
       const result = await askGeminiDirect(text || 'Bu rasmda nima bor? Oʻzbek tilida tushuntirib ber.', imgSnap);
-      appendChat({ role: 'bot', text: result.text, img: result.img || null });
+      appendChat({ role: 'bot', text: result.text, img: result.img || null, needPerm: result.needPerm || '' });
       setOrb('', 'Tayyor');
       if (cfg.autoSpeak && result.text) speakText(result.text);
       return;
@@ -904,7 +1321,7 @@ async function sendChat() {
       if (cfg.autoSpeak) speakText(reply);
       return;
     }
-    appendChat({ role: 'bot', text: '🔑 ⚙ Sozlama boʻlimiga Gemini API kalitingizni kiriting va saqlang.' });
+    appendChat({ role: 'bot', text: '🔑 ⚙ SOZLAMA boʻlimiga Gemini API kalitingizni kiriting va saqlang.' });
     setOrb('', 'Sozlama kerak');
   } catch (err) {
     appendChat({ role: 'bot', text: '⚠️ Xatolik: ' + err.message });
@@ -913,10 +1330,17 @@ async function sendChat() {
 }
 
 async function askGeminiDirect(prompt, img) {
-  const canPc = Boolean(cfg.pcUrl && cfg.pcToken && !(location.protocol === 'https:' && cfg.pcUrl.startsWith('http://')));
-  const sys = canPc
-    ? 'Sen J.A.R.V.I.S san — Dilshod akaning shaxsiy AI yordamchisi. Senda pc_control vositasi bor: foydalanuvchi kompyuterda Holo Desk ochish/yopish, dastur ochish, yopish, ekran/kamera rasmi olish, ovoz/yorqinlik/media boshqarish, tizim holati, Pomodoro, qulflash yoki xabarnoma soʻrasa ALBATTA pc_control toolini chaqir! Javobni qisqa, tabiiy oʻzbek tilida ber.'
-    : 'Sen J.A.R.V.I.S san — Dilshod akaning shaxsiy mobil AI yordamchisi. Javoblarni tabiiy, qisqa va ravon oʻzbek tilida ber. Agar foydalanuvchi kompyuterni boshqarishni soʻrasa, ⚙ Sozlamada 4G/HTTPS kompyuter havolasini ulash kerakligini 1 gapda ayt.';
+  const canPc = Boolean(cfg.pcToken && !(location.protocol === 'https:' && cfg.pcUrl && cfg.pcUrl.startsWith('http://')));
+  const decls = [DEVICE_TOOL_DECL];
+  if (canPc) decls.push(PC_TOOL_DECL);
+
+  const sys =
+    'Sen J.A.R.V.I.S san — Dilshod akaning shaxsiy AI agenti. ' +
+    '1) Telefon/qurilma buyruqlari uchun ALBATTA device_control vositasini chaqir: YouTube video qoʻyish (play_youtube), Telegramda kimgadir xabar yozish (send_telegram "ism|matn"), qoʻngʻiroqqa javob berish / goʻshakni koʻtarish (answer_call), qoʻngʻiroqni rad etish/oʻchirish (end_call), kimgadir qoʻngʻiroq qilish (make_call), Telegram xabarlarini oʻqish va tahlil qilish (analyze_telegram), ilova ochish (open_app), fonar (flashlight), telefon ovozi (set_volume), budilnik/taymer (set_alarm/set_timer). ' +
+    (canPc
+      ? '2) Foydalanuvchi kompyuter / PC / Holo Desk haqida buyruq bersa ALBATTA pc_control vositasini chaqir. '
+      : '') +
+    'Javoblarni qisqa, ravon va tabiiy oʻzbek tilida ber.';
 
   const contents = [];
   chatHistory.slice(-8, -1).forEach(m => {
@@ -927,42 +1351,30 @@ async function askGeminiDirect(prompt, img) {
   if (img && img.base64) parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
   contents.push({ role: 'user', parts });
 
-  const bodyObj = { system_instruction: { parts: [{ text: sys }] }, contents };
-  if (canPc) bodyObj.tools = PC_TOOL_DECL;
-  const body = JSON.stringify(bodyObj);
+  const data = await callGeminiRaw({
+    system_instruction: { parts: [{ text: sys }] },
+    contents,
+    tools: [{ functionDeclarations: decls }]
+  }, 15000);
 
-  let lastErr = 'Gemini API xatosi';
-  for (const model of GEMINI_MODELS) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(cfg.geminiKey)}`;
-    try {
-      const res = await fetchTimed(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, 13000);
-      const data = await res.json();
-      if (!res.ok) {
-        lastErr = data.error?.message || `HTTP ${res.status}`;
-        if (res.status === 401 || res.status === 403) break;
-        continue;
-      }
-      const cparts = data.candidates?.[0]?.content?.parts || [];
-      const fc = cparts.find(p => p.functionCall)?.functionCall;
-      if (fc && fc.name === 'pc_control') {
-        setOrb('thinking', 'Kompyuterda bajarilmoqda…');
-        const pcRes = await execPcApi(fc.args?.action || '', fc.args?.arg || '');
-        const imgUrl = pcRes.image_b64 ? `data:${pcRes.mime || 'image/jpeg'};base64,${pcRes.image_b64}` : null;
-        return {
-          text: pcRes.text || pcRes.caption || `✅ Kompyuterda bajarildi (${fc.args?.action}).`,
-          img: imgUrl
-        };
-      }
-      const out = cparts.map(p => p.text || '').join('\n').trim();
-      if (out) return { text: out, img: null };
-    } catch (e) {
-      lastErr = e.name === 'AbortError' ? 'Vaqt tugadi (timeout)' : (e.message || String(e));
-    }
+  const cparts = data.candidates?.[0]?.content?.parts || [];
+  const fc = cparts.find(p => p.functionCall)?.functionCall;
+
+  if (fc && fc.name === 'device_control') {
+    setOrb('thinking', 'Qurilmada bajarilmoqda…');
+    return await executeDeviceTool(fc.args?.action || '', fc.args?.arg || '');
   }
-  throw new Error(lastErr);
+  if (fc && fc.name === 'pc_control') {
+    setOrb('thinking', 'Kompyuterda bajarilmoqda…');
+    const pcRes = await execPcApi(fc.args?.action || '', fc.args?.arg || '');
+    const imgUrl = pcRes.image_b64 ? `data:${pcRes.mime || 'image/jpeg'};base64,${pcRes.image_b64}` : null;
+    return { text: pcRes.text || pcRes.caption || `✅ Kompyuterda bajarildi.`, img: imgUrl };
+  }
+  const out = cparts.map(p => p.text || '').join('\n').trim();
+  return { text: out || 'Tushundim, Dilshod aka.' };
 }
 
-// Speech Recognition
+// ── SPEECH RECOGNITION & TTS ────────────────────────────────────────────────
 document.getElementById('orb').addEventListener('click', () => {
   unlockAudio();
   stopSpeaking();
@@ -991,7 +1403,7 @@ function unlockAudio() {
 }
 function testVoiceNow() {
   unlockAudio(); saveSettings();
-  speakText('Assalomu alaykum, Dilshod aka! Men JARVIS HUD ikki nuqta nolman, ovozim tez va aniq ishlayapti.');
+  speakText('Assalomu alaykum, Dilshod aka! Men JARVIS uch nuqta nolman, telefoningiz va kompyuteringizni boshqarishga tayyorman.');
 }
 function stopSpeaking() {
   try { window.speechSynthesis?.cancel(); } catch {}
@@ -1067,7 +1479,7 @@ async function speakViaGeminiTTS(clean) {
 }
 async function speakText(text) {
   stopSpeaking();
-  const clean = String(text || '').replace(/[*_`#⚠️✅❌◈]/g, '').trim().slice(0, 500);
+  const clean = String(text || '').replace(/[*_`#⚠️✅❌◈📞📩🎬]/g, '').trim().slice(0, 500);
   if (!clean) return;
   setOrb('speaking', 'JARVIS gapirmoqda…');
   const isHttpsMixed = location.protocol === 'https:' && cfg.pcUrl && cfg.pcUrl.startsWith('http://');
@@ -1101,12 +1513,8 @@ async function speakText(text) {
   }
 }
 
-// ── INTERACTIVE 3D HOLO DESK ENGINE (LIGHTWEIGHT 60 FPS CANVAS) ─────────────
-let holoRaf = null;
-let holoModel = 'icosa';
-let holoRotX = 0.45, holoRotY = 0.0;
-let holoDrag = null;
-
+// ── 3D HOLO DESK ENGINE ─────────────────────────────────────────────────────
+let holoRaf = null, holoModel = 'icosa', holoRotX = 0.45, holoRotY = 0.0, holoDrag = null;
 const PHI = (1 + Math.sqrt(5)) / 2;
 const ICOSA_V = [
   [-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0],
@@ -1134,7 +1542,6 @@ function setHoloModel(m, btn) {
   document.querySelectorAll('.hmode-btn').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
 }
-
 (function bindHoloTouch() {
   const st = document.getElementById('holoStage');
   st.addEventListener('pointerdown', (e) => { holoDrag = { x: e.clientX, y: e.clientY }; });
@@ -1154,88 +1561,58 @@ function startHoloLoop() {
   const cvs = document.getElementById('holoCanvas');
   const ctx = cvs.getContext('2d');
   let lastT = 0;
-
   function draw(ts) {
     if (activeTab !== 'holo') { holoRaf = null; return; }
     holoRaf = requestAnimationFrame(draw);
-    if (ts - lastT < 28) return; // cap ~35fps for battery-friendly silkiness
+    if (ts - lastT < 28) return;
     lastT = ts;
-
-    const w = cvs.clientWidth || 320;
-    const h = cvs.clientHeight || 185;
+    const w = cvs.clientWidth || 320, h = cvs.clientHeight || 185;
     if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
-
     ctx.clearRect(0, 0, w, h);
     const cx = w / 2, cy = h / 2 + 2;
     if (!holoDrag) holoRotY += 0.016;
-
-    // Subtle HUD floor ellipse
     ctx.strokeStyle = 'rgba(0, 229, 255, 0.22)';
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 44, 78, 16, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    const cosX = Math.cos(holoRotX), sinX = Math.sin(holoRotX);
-    const cosY = Math.cos(holoRotY), sinY = Math.sin(holoRotY);
+    ctx.beginPath(); ctx.ellipse(cx, cy + 44, 78, 16, 0, 0, Math.PI * 2); ctx.stroke();
+    const cosX = Math.cos(holoRotX), sinX = Math.sin(holoRotX), cosY = Math.cos(holoRotY), sinY = Math.sin(holoRotY);
     const proj = (x, y, z, scale) => {
-      const x1 = x * cosY - z * sinY;
-      const z1 = x * sinY + z * cosY;
-      const y2 = y * cosX - z1 * sinX;
-      const z2 = y * sinX + z1 * cosX;
+      const x1 = x * cosY - z * sinY, z1 = x * sinY + z * cosY;
+      const y2 = y * cosX - z1 * sinX, z2 = y * sinX + z1 * cosX;
       const f = 220 / (220 + z2 * scale);
       return [cx + x1 * scale * f, cy + y2 * scale * f, z2];
     };
-
     if (holoModel === 'core') {
       const t = ts * 0.0014;
       [54, 41, 28, 14].forEach((r, idx) => {
-        ctx.save();
-        ctx.translate(cx, cy);
+        ctx.save(); ctx.translate(cx, cy);
         ctx.rotate(idx % 2 === 0 ? t * (0.6 + idx * 0.25) : -t * (0.5 + idx * 0.2));
         ctx.strokeStyle = idx === 3 ? '#7cf7ff' : `rgba(0, 229, 255, ${0.4 + idx * 0.16})`;
         ctx.lineWidth = idx === 1 ? 2.5 : 1.4;
         ctx.setLineDash(idx === 0 ? [14, 7] : idx === 1 ? [24, 9] : idx === 2 ? [8, 5] : []);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
       });
       ctx.fillStyle = 'rgba(0, 229, 255, 0.25)';
       ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill();
       return;
     }
-
     const verts = holoModel === 'cube' ? CUBE_V : ICOSA_V;
     const edges = holoModel === 'cube' ? CUBE_E : ICOSA_E;
-    const sc = holoModel === 'cube' ? 42 : 58;
-    const pts = verts.map(([x, y, z]) => proj(x, y, z, sc));
-
+    const pts = verts.map(([x, y, z]) => proj(x, y, z, holoModel === 'cube' ? 42 : 58));
     ctx.lineWidth = 1.3;
     edges.forEach(([a, b]) => {
       const p1 = pts[a], p2 = pts[b];
-      const depth = (p1[2] + p2[2]) * 0.5;
-      const alpha = Math.max(0.22, Math.min(0.95, 0.65 - depth * 0.3));
+      const alpha = Math.max(0.22, Math.min(0.95, 0.65 - (p1[2] + p2[2]) * 0.15));
       ctx.strokeStyle = `rgba(0, 229, 255, ${alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.moveTo(p1[0], p1[1]);
-      ctx.lineTo(p2[0], p2[1]);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
     });
-
     pts.forEach(([px, py, pz]) => {
       ctx.fillStyle = pz < 0 ? '#9cf8ff' : 'rgba(0, 229, 255, 0.45)';
-      ctx.beginPath();
-      ctx.arc(px, py, pz < 0 ? 2.5 : 1.6, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, pz < 0 ? 2.5 : 1.6, 0, Math.PI * 2); ctx.fill();
     });
   }
   holoRaf = requestAnimationFrame(draw);
 }
-
-function stopHoloLoop() {
-  if (holoRaf) { cancelAnimationFrame(holoRaf); holoRaf = null; }
-}
+function stopHoloLoop() { if (holoRaf) { cancelAnimationFrame(holoRaf); holoRaf = null; } }
 
 function renderHoloPanels(cards) {
   const box = document.getElementById('holoPanelsList');
@@ -1243,7 +1620,7 @@ function renderHoloPanels(cards) {
   if (!cards || !cards.length) {
     const empty = document.createElement('div');
     empty.style.cssText = 'font-size:12px;color:var(--muted);padding:4px 0;';
-    empty.textContent = 'Holo panellar hali yuklanmadi. Kompyuter ulanganda Desktop Holo Desk kartalari shu yerda koʻrinadi yoki "＋ Karta" bosing.';
+    empty.textContent = 'Kompyuter ulanganda Desktop Holo Desk kartalari shu yerda koʻrinadi yoki "＋ Karta" bosing.';
     frag.appendChild(empty);
   } else {
     cards.forEach((c) => {
@@ -1255,25 +1632,20 @@ function renderHoloPanels(cards) {
       ttl.className = 'holo-card-title';
       ttl.textContent = '◈ ' + (c.title || 'Holo Karta');
       const del = document.createElement('button');
-      del.className = 'note-del';
-      del.textContent = '✕';
+      del.className = 'note-del'; del.textContent = '✕';
       del.onclick = () => deleteHoloCard(c.title);
       hdr.append(ttl, del);
       const body = document.createElement('div');
-      body.className = 'holo-card-body';
-      body.textContent = c.text || '';
-      wrap.append(hdr, body);
-      frag.appendChild(wrap);
+      body.className = 'holo-card-body'; body.textContent = c.text || '';
+      wrap.append(hdr, body); frag.appendChild(wrap);
     });
   }
   box.replaceChildren(frag);
 }
-
 function toggleAddHoloCard() {
   const b = document.getElementById('holoAddBox');
   b.style.display = b.style.display === 'none' ? 'block' : 'none';
 }
-
 async function submitHoloCard() {
   const title = document.getElementById('newHoloTitle').value.trim() || 'Holo Karta';
   const text = document.getElementById('newHoloText').value.trim();
@@ -1281,57 +1653,45 @@ async function submitHoloCard() {
   document.getElementById('newHoloTitle').value = '';
   document.getElementById('newHoloText').value = '';
   document.getElementById('holoAddBox').style.display = 'none';
-
   localHoloCards.unshift({ title, text });
   localStorage.setItem(LS_HOLO, JSON.stringify(localHoloCards));
   renderHoloPanels(localHoloCards);
-
   if (cfg.pcToken) {
     try {
       await pcFetchJson('/api/holo/card', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, text, push_pc: true })
       }, 10000);
-      document.getElementById('holoCmdStatus').textContent = `✅ "${title}" kartasi telefon va PC Holo Deskga qoʻshildi!`;
-    } catch {
-      document.getElementById('holoCmdStatus').textContent = `📱 "${title}" telefonda saqlandi (PC oflayn).`;
-    }
+      document.getElementById('holoCmdStatus').textContent = `✅ "${title}" telefon va PC Holo Deskga qoʻshildi!`;
+    } catch { document.getElementById('holoCmdStatus').textContent = `📱 "${title}" telefonda saqlandi.`; }
   }
 }
-
 async function deleteHoloCard(title) {
   localHoloCards = localHoloCards.filter(c => c.title !== title);
   localStorage.setItem(LS_HOLO, JSON.stringify(localHoloCards));
   renderHoloPanels(localHoloCards);
   if (pcOnline && cfg.pcToken) {
     pcFetchJson('/api/holo/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title })
     }, 8000).catch(() => {});
   }
 }
-
 async function runHoloPc(mode) {
   const st = document.getElementById('holoCmdStatus');
   st.textContent = '⏳ PC Holo Deskga buyruq yuborilmoqda…';
   try {
     const res = await execPcApi('holo_op', mode);
     st.textContent = res.text || '✅ PC Holo Desk bajarildi.';
-  } catch (e) {
-    st.textContent = '⚠️ ' + e.message;
-  }
+  } catch (e) { st.textContent = '⚠️ ' + e.message; }
 }
-
 async function refreshHoloData(notify = false) {
   if (!cfg.pcToken) return;
   try {
-    const d = await pcFetchJson('/api/holo', {}, 8000);
+    const d = await pcFetchJson('/api/holo', {}, 10000);
     if (d.host) document.getElementById('hdrHost').textContent = d.host.toUpperCase();
     if (d.city) document.getElementById('holoCity').textContent = d.city.toUpperCase();
     if (d.weather) document.getElementById('holoWeather').textContent = d.weather;
-
     const m = d.metrics || {};
     document.getElementById('hdrCpu').textContent = (m.cpu ?? '--') + '%';
     document.getElementById('hdrRam').textContent = (m.ram ?? '--') + '%';
@@ -1343,9 +1703,7 @@ async function refreshHoloData(notify = false) {
     document.getElementById('hDiskTxt').textContent = `Disk ${m.disk ?? '?'}% · Bat ${batTxt}`;
     document.getElementById('hDiskBar').style.width = Math.min(100, m.disk || 0) + '%';
     document.getElementById('holoUptime').textContent = 'UP ' + (m.uptime || '—');
-
-    const textPanels = (d.panels || [])
-      .filter(p => p.kind === 'text' && p.options && p.options.text)
+    const textPanels = (d.panels || []).filter(p => p.kind === 'text' && p.options && p.options.text)
       .map(p => ({ title: p.options.title || 'Holo Karta', text: p.options.text }));
     if (textPanels.length) {
       localHoloCards = textPanels;
@@ -1353,27 +1711,71 @@ async function refreshHoloData(notify = false) {
       renderHoloPanels(localHoloCards);
     }
     if (notify) document.getElementById('holoCmdStatus').textContent = `✅ PC Holo Desk sinxronlandi (${textPanels.length} ta panel).`;
-  } catch (e) {
-    if (notify) document.getElementById('holoCmdStatus').textContent = '⚠️ Sinxronlashmadi: ' + e.message;
-  }
+  } catch (e) { if (notify) document.getElementById('holoCmdStatus').textContent = '⚠️ Sinxronlashmadi: ' + e.message; }
 }
 
-// ── PC Bridge ───────────────────────────────────────────────────────────────
+// ── PC BRIDGE (9s MOBILE-FRIENDLY TIMEOUT + AUTO-DISCOVERY) ─────────────────
+async function discoverLatestPcUrl() {
+  try {
+    const res = await fetchTimed(DISCOVERY_URL + '?t=' + Date.now(), { cache: 'no-store' }, 8000);
+    if (!res.ok) return false;
+    const d = await res.json();
+    const fresh = String(d.url || '').trim().replace(/\/+$/, '');
+    if (fresh && fresh.startsWith('https://') && fresh !== cfg.pcUrl) {
+      cfg.pcUrl = fresh;
+      localStorage.setItem(LS_CFG, JSON.stringify(cfg));
+      const inp = document.getElementById('cfgPcUrl');
+      if (inp) inp.value = fresh;
+      return true;
+    }
+    return Boolean(fresh);
+  } catch { return false; }
+}
+
+async function pcFetchJson(path, opts = {}, timeoutMs = 15000, allowRediscover = true) {
+  if (!cfg.pcToken) throw new Error('PC Token kiritilmagan. ⚙ SOZLAMA → Telegram havolasini kiriting.');
+  if (!cfg.pcUrl) await discoverLatestPcUrl();
+  if (!cfg.pcUrl) throw new Error('Kompyuter manzili topilmadi.');
+  const headers = Object.assign({ 'X-Jarvis-Token': cfg.pcToken }, opts.headers || {});
+  try {
+    const res = await fetchTimed(cfg.pcUrl + path, { ...opts, headers }, timeoutMs);
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.detail || 'PC xatosi');
+    updatePcPill(true);
+    return d;
+  } catch (err) {
+    if (allowRediscover && await discoverLatestPcUrl()) {
+      return await pcFetchJson(path, opts, timeoutMs, false);
+    }
+    throw err;
+  }
+}
+async function execPcApi(action, arg = '') {
+  return await pcFetchJson('/api/op', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, arg: arg || '' })
+  }, 18000);
+}
+
 function updatePcPill(on) {
   const pill = document.getElementById('pcStatusPill');
   pcOnline = !!on;
   pill.className = on ? 'status-pill pc-on' : 'status-pill';
-  pill.textContent = on ? '● PC ULANGAN' : '● MOBIL AI';
-  if (!on) document.getElementById('hdrHost').textContent = 'STANDALONE';
+  pill.textContent = on ? '● PC ON' : '● MOBIL';
+  if (!on) document.getElementById('hdrHost').textContent = isAndroidApp() ? 'ANDROID AGENT' : 'WEB AGENT';
 }
 
 async function checkPcPingSilent(notify = false) {
-  if (!cfg.pcToken) { updatePcPill(false); return false; }
+  if (!cfg.pcToken) {
+    updatePcPill(false);
+    if (notify) alert('⚠️ PC Token boʻsh! ⚙ SOZLAMA → "📋 Telegram havolasidan avtomatik toʻldirish" tugmasini bosib Telegramdagi havolani qoʻying.');
+    return false;
+  }
   const tryPing = async () => {
     if (!cfg.pcUrl) return false;
     if (location.protocol === 'https:' && cfg.pcUrl.startsWith('http://')) return false;
     try {
-      const res = await fetchTimed(cfg.pcUrl + '/api/health', { headers: { 'X-Jarvis-Token': cfg.pcToken } }, 4000);
+      const res = await fetchTimed(cfg.pcUrl + '/api/health', { headers: { 'X-Jarvis-Token': cfg.pcToken } }, 9000);
       if (res.ok) {
         const d = await res.json().catch(() => ({}));
         if (d.host) document.getElementById('hdrHost').textContent = d.host.toUpperCase();
@@ -1391,21 +1793,18 @@ async function checkPcPingSilent(notify = false) {
   if (ok) refreshPcMetrics(false);
   if (notify) {
     alert(ok
-      ? '✅ Uy kompyuteriga avtomatik ulandi!\n(' + cfg.pcUrl + ')'
+      ? '✅ Uy kompyuteriga ulandi!\n(' + cfg.pcUrl + ')'
       : '⚠️ Kompyuter bilan aloqa yoʻq. Kompyuterda JARVIS yoqilganini va internet borligini tekshiring.');
   }
   return ok;
 }
 
-async function testPcConnection() {
-  saveSettings();
-  await checkPcPingSilent(true);
-}
+async function testPcConnection() { saveSettings(); await checkPcPingSilent(true); }
 
 async function refreshPcMetrics(showErr = false) {
   if (!cfg.pcToken) return;
   try {
-    const d = await pcFetchJson('/api/metrics', {}, 4500);
+    const d = await pcFetchJson('/api/metrics', {}, 9000);
     document.getElementById('mCpu').textContent = (d.cpu ?? '—') + '%';
     document.getElementById('mRam').textContent = (d.ram ?? '—') + '%';
     document.getElementById('mBat').textContent = d.battery != null ? d.battery + '%' : 'AC';
@@ -1413,7 +1812,7 @@ async function refreshPcMetrics(showErr = false) {
     document.getElementById('hdrRam').textContent = (d.ram ?? '--') + '%';
   } catch (e) {
     updatePcPill(false);
-    if (showErr) document.getElementById('pcOutput').textContent = '⚠️ Kompyuterga ulanmadi. Kompyuterda JARVIS yoqilganini tekshiring.';
+    if (showErr) document.getElementById('pcOutput').textContent = '⚠️ Kompyuterga ulanmadi: ' + e.message;
   }
 }
 
@@ -1421,80 +1820,25 @@ function promptPcOp(action, question) {
   const val = prompt(question);
   if (val !== null && val.trim()) runPcOp(action, val.trim());
 }
-
 async function runPcOp(action, arg) {
   const out = document.getElementById('pcOutput');
   const med = document.getElementById('pcMedia');
   if (!cfg.pcToken) {
-    out.textContent = '⚠️ ⚙ Sozlama → "📋 Telegram havolasidan avtomatik toʻldirish" tugmasini 1 marta bosing.';
+    out.textContent = '⚠️ ⚙ SOZLAMA → "📋 Telegram havolasidan avtomatik toʻldirish" tugmasini 1 marta bosing.';
     return;
   }
-  out.textContent = '⏳ Bajarilmoqda: ' + action + '…';
+  out.textContent = '⏳ Kompyuterda bajarilmoqda: ' + action + '…';
   med.innerHTML = '';
   try {
     const d = await execPcApi(action, arg);
     out.textContent = d.text || d.caption || '✅ Bajarildi.';
-    if (d.image_b64) {
-      med.innerHTML = `<img src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="preview" />`;
-    }
-    if (d.audio_b64) {
-      playAudioBase64(d.audio_b64, d.audio_mime || 'audio/ogg', 'ogg').catch(() => {});
-    }
+    if (d.image_b64) med.innerHTML = `<img src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="preview" />`;
+    if (d.audio_b64) playAudioBase64(d.audio_b64, d.audio_mime || 'audio/ogg', 'ogg').catch(() => {});
     refreshPcMetrics(false);
   } catch (e) {
     updatePcPill(false);
     out.textContent = '❌ ' + (e.name === 'AbortError' ? 'Kompyuter javob bermadi (timeout).' : e.message);
   }
-}
-
-// ── Notes ───────────────────────────────────────────────────────────────────
-function renderNotes() {
-  const box = document.getElementById('notesList');
-  const frag = document.createDocumentFragment();
-  if (!notes.length) {
-    const d = document.createElement('div');
-    d.style.cssText = 'color:var(--muted);font-size:12.5px';
-    d.textContent = 'Qaydlar yoʻq. Yuqoridan qoʻshing.';
-    frag.appendChild(d);
-  } else {
-    notes.forEach((n, i) => {
-      const row = document.createElement('div');
-      row.className = 'note-row';
-      const sp = document.createElement('span');
-      sp.textContent = `${i + 1}. ${n.text || ''}`;
-      const del = document.createElement('button');
-      del.className = 'note-del';
-      del.textContent = '🗑';
-      del.onclick = () => { notes.splice(i, 1); localStorage.setItem(LS_NOTES, JSON.stringify(notes)); renderNotes(); };
-      row.append(sp, del);
-      frag.appendChild(row);
-    });
-  }
-  box.replaceChildren(frag);
-}
-
-function addLocalNote() {
-  const inp = document.getElementById('noteInput');
-  const txt = inp.value.trim();
-  if (!txt) return;
-  inp.value = '';
-  notes.unshift({ text: txt, at: new Date().toLocaleTimeString() });
-  localStorage.setItem(LS_NOTES, JSON.stringify(notes));
-  renderNotes();
-  if (pcOnline && cfg.pcToken) execPcApi('notes_op', txt).catch(() => {});
-}
-
-async function syncNotesFromPc() {
-  if (!cfg.pcToken) { alert('PC ulanmagan.'); return; }
-  try {
-    const d = await pcFetchJson('/api/notes', {}, 6000);
-    if (Array.isArray(d.notes)) {
-      notes = d.notes;
-      localStorage.setItem(LS_NOTES, JSON.stringify(notes));
-      renderNotes();
-      alert('✅ Kompyuter qaydlari yuklandi (' + notes.length + ' ta).');
-    }
-  } catch (e) { alert('Xato: ' + e.message); }
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
