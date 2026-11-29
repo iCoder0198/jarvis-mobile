@@ -228,7 +228,9 @@
     }
     .perm-badge.ok { border-color: rgba(0,230,118,0.55); background: rgba(0,230,118,0.14); color: var(--green); }
     .perm-badge.ask { border-color: rgba(255,186,66,0.7); background: rgba(255,186,66,0.16); color: var(--amber); }
+    .perm-badge.rev { border-color: rgba(255,82,82,0.65); background: rgba(255,82,82,0.16); color: #ff8a80; }
     .perm-badge.web { border-color: rgba(0,229,255,0.4); background: rgba(0,229,255,0.1); color: var(--cyan2); }
+    .perm-btns { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; flex-shrink: 0; }
 
     /* HOLO DESK STYLES */
     .holo-stage {
@@ -572,6 +574,7 @@
         <div id="permList"></div>
 
         <button id="grantAllBtn" class="full-btn" onclick="requestPermFromUI('all')">⚡ Barcha asosiy ruxsatlarni soʻrash</button>
+        <button id="revokeAllBtn" class="full-btn secondary" style="border-color:rgba(255,82,82,0.55);color:#ff9e9e" onclick="revokePermFromUI('all', true)">🚫 Barcha ruxsatlarni olib tashlash (Tizim)</button>
       </div>
 
       <div class="card">
@@ -798,31 +801,36 @@ async function refreshPermissionsUI() {
   const box = document.getElementById('permList');
   const pill = document.getElementById('permStatusPill');
   const grantAll = document.getElementById('grantAllBtn');
+  const revokeAll = document.getElementById('revokeAllBtn');
   const native = getNativePerms();
 
   const rows = [];
   if (native) {
     grantAll.style.display = 'block';
-    const callsOk = Boolean(native.phone_state && native.answer_calls && native.contacts);
+    revokeAll.style.display = 'block';
+    const osMedia = Boolean(native.mic && native.camera);
+    const osCalls = Boolean(native.phone_state && native.answer_calls && native.contacts);
+    const osNotif = Boolean(native.notification_listener);
+    const osAcc = Boolean(native.accessibility);
     rows.push({
       key: 'media', icon: '🎙', name: 'Mikrofon va Kamera',
       desc: 'Ovozli buyruqlar, kamera tahlili va fonar boshqaruvi',
-      ok: Boolean(native.mic && native.camera)
+      osOk: osMedia, ok: osMedia && native.enabled_media !== false
     });
     rows.push({
       key: 'calls', icon: '📞', name: 'Qoʻngʻiroq va Kontaktlar',
       desc: 'Kiruvchi qoʻngʻiroqni aytish, "goʻshakni koʻtar / rad et" va kontaktga qoʻngʻiroq qilish',
-      ok: callsOk
+      osOk: osCalls, ok: osCalls && native.enabled_calls !== false
     });
     rows.push({
       key: 'notification_listener', icon: '📩', name: 'Telegram va Xabarlar Tahlili',
       desc: 'Kelgan Telegram xabarlarini ovozli aytish, AI tahlil qilish va tezkor javob yozish',
-      ok: Boolean(native.notification_listener)
+      osOk: osNotif, ok: osNotif && native.enabled_telegram !== false
     });
     rows.push({
       key: 'accessibility', icon: '🤖', name: 'Ilovalarni Avto-Boshqarish',
       desc: 'YouTube birinchi videoni yoqish, Telegram yuborish, Uyga/Orqaga/Qulflash tugmalari',
-      ok: Boolean(native.accessibility)
+      osOk: osAcc, ok: osAcc && native.enabled_accessibility !== false
     });
     const grantedCount = rows.filter(r => r.ok).length;
     pill.textContent = grantedCount === rows.length ? '🔐 4/4 OK' : `🔐 ${grantedCount}/4`;
@@ -831,6 +839,7 @@ async function refreshPermissionsUI() {
     document.getElementById('chkAnnounceTg').checked = native.announce_telegram !== false;
   } else {
     grantAll.style.display = 'none';
+    revokeAll.style.display = 'none';
     let micOk = false, notifOk = false;
     try {
       if (navigator.permissions) {
@@ -839,25 +848,26 @@ async function refreshPermissionsUI() {
       }
       notifOk = ('Notification' in window) && Notification.permission === 'granted';
     } catch {}
+    const webPaused = JSON.parse(localStorage.getItem('jarvis_web_paused_v1') || '{}');
     rows.push({
       key: 'web_mic', icon: '🎙', name: 'Brauzer Mikrofoni',
       desc: 'Sayt orqali ovozli suhbat va buyruqlar',
-      ok: micOk
+      osOk: micOk, ok: micOk && !webPaused.web_mic
     });
     rows.push({
       key: 'web_notif', icon: '🔔', name: 'Brauzer Bildirishnomasi',
       desc: 'Saytda JARVIS eslatmalari va xabarlarni koʻrsatish',
-      ok: notifOk
+      osOk: notifOk, ok: notifOk && !webPaused.web_notif
     });
     rows.push({
       key: 'web_links', icon: '🚀', name: 'YouTube / Telegram / Sayt Ochish',
       desc: 'Brauzer va qurilma havolalari orqali YouTube, Telegram, qoʻngʻiroq va saytlarni ochish',
-      ok: true
+      osOk: true, ok: !webPaused.web_links
     });
     rows.push({
       key: 'apk_only', icon: '📲', name: 'Goʻshak koʻtarish & Telegram fon tahlili',
       desc: 'Android tizim qoidasiga koʻra bu 2 funksiya faqat oʻrnatilgan J.A.R.V.I.S APK ilovasida ishlaydi',
-      ok: false, webOnly: true
+      osOk: false, ok: false, webOnly: true
     });
     pill.textContent = '🌐 WEB';
     pill.className = 'status-pill';
@@ -877,24 +887,59 @@ async function refreshPermissionsUI() {
     ds.textContent = r.desc;
     info.append(nm, ds);
 
-    const btn = document.createElement('button');
+    const btns = document.createElement('div');
+    btns.className = 'perm-btns';
+
     if (r.webOnly) {
+      const btn = document.createElement('button');
       btn.className = 'perm-badge web';
       btn.textContent = '📦 APK kerak';
       btn.onclick = () => window.open('https://github.com/iCoder0198/jarvis-mobile/releases/latest/download/JARVIS-Mobile.apk', '_blank');
+      btns.appendChild(btn);
     } else if (r.ok) {
-      btn.className = 'perm-badge ok';
-      btn.textContent = '🟢 Yoqilgan';
-      btn.onclick = () => requestPermFromUI(r.key);
+      const revBtn = document.createElement('button');
+      revBtn.className = 'perm-badge rev';
+      revBtn.textContent = '🚫 Olib tashlash';
+      revBtn.onclick = () => revokePermFromUI(r.key, false);
+      btns.appendChild(revBtn);
+      if (native) {
+        const sysBtn = document.createElement('button');
+        sysBtn.className = 'perm-badge web';
+        sysBtn.textContent = '⚙ Tizimdan oʻchir';
+        sysBtn.onclick = () => revokePermFromUI(r.key, true);
+        btns.appendChild(sysBtn);
+      }
     } else {
-      btn.className = 'perm-badge ask';
-      btn.textContent = '🔓 Ruxsat ber';
-      btn.onclick = () => requestPermFromUI(r.key);
+      const askBtn = document.createElement('button');
+      askBtn.className = 'perm-badge ask';
+      askBtn.textContent = r.osOk ? '🔓 Qayta yoqish' : '🔓 Ruxsat ber';
+      askBtn.onclick = () => requestPermFromUI(r.key);
+      btns.appendChild(askBtn);
+      if (native && r.osOk) {
+        const sysBtn = document.createElement('button');
+        sysBtn.className = 'perm-badge rev';
+        sysBtn.textContent = '⚙ Tizimdan oʻchir';
+        sysBtn.onclick = () => revokePermFromUI(r.key, true);
+        btns.appendChild(sysBtn);
+      }
     }
-    row.append(info, btn);
+    row.append(info, btns);
     frag.appendChild(row);
   });
   box.replaceChildren(frag);
+}
+
+async function revokePermFromUI(which, openSystem = false) {
+  if (isAndroidApp() && typeof window.JarvisAndroid.revokePermission === 'function') {
+    window.JarvisAndroid.revokePermission(which, !!openSystem);
+    setTimeout(refreshPermissionsUI, 500);
+    return;
+  }
+  const webPaused = JSON.parse(localStorage.getItem('jarvis_web_paused_v1') || '{}');
+  webPaused[which] = true;
+  localStorage.setItem('jarvis_web_paused_v1', JSON.stringify(webPaused));
+  refreshPermissionsUI();
+  alert('🚫 Bu ruxsat JARVIS ichida oʻchirildi. Brauzer darajasida butunlay oʻchirish uchun manzil satridagi 🔒 belgisidan ham oʻchirishingiz mumkin.');
 }
 
 async function requestPermFromUI(which) {
@@ -903,6 +948,9 @@ async function requestPermFromUI(which) {
     setTimeout(refreshPermissionsUI, 1200);
     return;
   }
+  const webPaused = JSON.parse(localStorage.getItem('jarvis_web_paused_v1') || '{}');
+  delete webPaused[which];
+  localStorage.setItem('jarvis_web_paused_v1', JSON.stringify(webPaused));
   if (which === 'web_mic') {
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -915,6 +963,8 @@ async function requestPermFromUI(which) {
       const p = await Notification.requestPermission();
       alert(p === 'granted' ? '✅ Bildirishnoma ruxsati berildi!' : 'Bildirishnoma rad etildi.');
     }
+    refreshPermissionsUI();
+  } else {
     refreshPermissionsUI();
   }
 }

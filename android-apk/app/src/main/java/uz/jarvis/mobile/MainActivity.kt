@@ -122,6 +122,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         // Register live incoming call & Telegram notification hooks
         JarvisCallReceiver.onCallStateChanged = { state, number ->
+            if (!prefs.getBoolean("enabled_calls", true)) return@onCallStateChanged
             val caller = resolveContactName(number)
             val payload = JSONObject().apply {
                 put("state", state)
@@ -137,6 +138,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         JarvisNotificationListener.onNewMessage = { msg ->
+            if (!prefs.getBoolean("enabled_telegram", true)) return@onNewMessage
             val payload = JSONObject().apply {
                 put("id", msg.id)
                 put("app", msg.appLabel)
@@ -357,7 +359,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return launchAppByName("youtube")
         }
         return try {
-            if (JarvisAccessibilityService.isRunning()) {
+            if (prefs.getBoolean("enabled_accessibility", true) && JarvisAccessibilityService.isRunning()) {
                 JarvisAccessibilityService.armAutoAction("youtube_play", 9000L)
             }
             val ytIntent = Intent(Intent.ACTION_SEARCH).apply {
@@ -384,7 +386,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val msg = parts.getOrNull(1)?.trim().orEmpty()
 
         // 1. If user recently received a Telegram notification from this person, reply directly in background!
-        if (target.isNotEmpty() && msg.isNotEmpty() && isNotificationListenerEnabled()) {
+        if (target.isNotEmpty() && msg.isNotEmpty() && prefs.getBoolean("enabled_telegram", true) && isNotificationListenerEnabled()) {
             val (replied, replyInfo) = JarvisNotificationListener.tryDirectReply(this, target, msg)
             if (replied) return true to "✅ $replyInfo"
         }
@@ -395,7 +397,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val cleanUser = target.removePrefix("@").trim()
             val isUsername = cleanUser.matches(Regex("^[A-Za-z0-9_]{4,40}$"))
 
-            if (JarvisAccessibilityService.isRunning() && isUsername && msg.isNotEmpty()) {
+            if (prefs.getBoolean("enabled_accessibility", true) && JarvisAccessibilityService.isRunning() && isUsername && msg.isNotEmpty()) {
                 JarvisAccessibilityService.armAutoAction("telegram_send", 8000L)
             }
 
@@ -590,6 +592,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 )
                 put("notification_listener", isNotificationListenerEnabled())
                 put("accessibility", isAccessibilityEnabled())
+                put("enabled_media", prefs.getBoolean("enabled_media", true))
+                put("enabled_calls", prefs.getBoolean("enabled_calls", true))
+                put("enabled_telegram", prefs.getBoolean("enabled_telegram", true))
+                put("enabled_accessibility", prefs.getBoolean("enabled_accessibility", true))
                 put("announce_calls", prefs.getBoolean("announce_calls", true))
                 put("announce_telegram", prefs.getBoolean("announce_telegram", true))
                 put("call_state", JarvisCallReceiver.lastState)
@@ -605,17 +611,83 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface
+        fun revokePermission(which: String, openSystem: Boolean) {
+            runOnUiThread {
+                val k = which.lowercase(Locale.getDefault())
+                val ed = prefs.edit()
+                when (k) {
+                    "media", "mic", "camera" -> {
+                        ed.putBoolean("enabled_media", false)
+                    }
+                    "calls", "phone", "contacts" -> {
+                        ed.putBoolean("enabled_calls", false)
+                        ed.putBoolean("announce_calls", false)
+                    }
+                    "notification_listener", "telegram" -> {
+                        ed.putBoolean("enabled_telegram", false)
+                        ed.putBoolean("announce_telegram", false)
+                        JarvisNotificationListener.history.clear()
+                    }
+                    "accessibility", "apps" -> {
+                        ed.putBoolean("enabled_accessibility", false)
+                        try {
+                            JarvisAccessibilityService.instance?.disableSelf()
+                        } catch (_: Exception) {}
+                    }
+                    "all" -> {
+                        ed.putBoolean("enabled_media", false)
+                        ed.putBoolean("enabled_calls", false)
+                        ed.putBoolean("enabled_telegram", false)
+                        ed.putBoolean("enabled_accessibility", false)
+                        ed.putBoolean("announce_calls", false)
+                        ed.putBoolean("announce_telegram", false)
+                        JarvisNotificationListener.history.clear()
+                        try {
+                            JarvisAccessibilityService.instance?.disableSelf()
+                        } catch (_: Exception) {}
+                    }
+                }
+                ed.apply()
+
+                if (openSystem) {
+                    val intent = when (k) {
+                        "notification_listener", "telegram" ->
+                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                        "accessibility", "apps" ->
+                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        else ->
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.parse("package:$packageName")
+                            }
+                    }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        startActivity(intent)
+                    } catch (_: Exception) {}
+                }
+                pushJsEvent("window.onJarvisPermissionsChanged && window.onJarvisPermissionsChanged()")
+            }
+        }
+
+        @JavascriptInterface
         fun requestPermission(which: String) {
             runOnUiThread {
-                when (which.lowercase(Locale.getDefault())) {
+                val k = which.lowercase(Locale.getDefault())
+                when (k) {
                     "mic", "camera", "media" -> {
+                        prefs.edit().putBoolean("enabled_media", true).apply()
                         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             perms.add(Manifest.permission.POST_NOTIFICATIONS)
                         }
-                        ActivityCompat.requestPermissions(this@MainActivity, perms.toTypedArray(), 2001)
+                        val missing = perms.filter { !hasPerm(it) }
+                        if (missing.isNotEmpty()) {
+                            ActivityCompat.requestPermissions(this@MainActivity, missing.toTypedArray(), 2001)
+                        } else {
+                            pushJsEvent("window.onJarvisPermissionsChanged && window.onJarvisPermissionsChanged()")
+                        }
                     }
                     "calls", "phone", "contacts" -> {
+                        prefs.edit().putBoolean("enabled_calls", true).putBoolean("announce_calls", true).apply()
                         val perms = mutableListOf(
                             Manifest.permission.READ_PHONE_STATE,
                             Manifest.permission.READ_CALL_LOG,
@@ -625,9 +697,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             perms.add(Manifest.permission.ANSWER_PHONE_CALLS)
                         }
-                        ActivityCompat.requestPermissions(this@MainActivity, perms.toTypedArray(), 2002)
+                        val missing = perms.filter { !hasPerm(it) }
+                        if (missing.isNotEmpty()) {
+                            ActivityCompat.requestPermissions(this@MainActivity, missing.toTypedArray(), 2002)
+                        } else {
+                            pushJsEvent("window.onJarvisPermissionsChanged && window.onJarvisPermissionsChanged()")
+                        }
                     }
                     "all" -> {
+                        prefs.edit()
+                            .putBoolean("enabled_media", true)
+                            .putBoolean("enabled_calls", true)
+                            .putBoolean("enabled_telegram", true)
+                            .putBoolean("enabled_accessibility", true)
+                            .putBoolean("announce_calls", true)
+                            .putBoolean("announce_telegram", true)
+                            .apply()
                         val perms = mutableListOf(
                             Manifest.permission.RECORD_AUDIO,
                             Manifest.permission.CAMERA,
@@ -645,16 +730,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         ActivityCompat.requestPermissions(this@MainActivity, perms.toTypedArray(), 2003)
                     }
                     "notification_listener", "telegram" -> {
-                        startActivity(
-                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
+                        prefs.edit().putBoolean("enabled_telegram", true).putBoolean("announce_telegram", true).apply()
+                        if (!isNotificationListenerEnabled()) {
+                            startActivity(
+                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } else {
+                            pushJsEvent("window.onJarvisPermissionsChanged && window.onJarvisPermissionsChanged()")
+                        }
                     }
                     "accessibility", "apps" -> {
-                        startActivity(
-                            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
+                        prefs.edit().putBoolean("enabled_accessibility", true).apply()
+                        if (!isAccessibilityEnabled()) {
+                            startActivity(
+                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } else {
+                            pushJsEvent("window.onJarvisPermissionsChanged && window.onJarvisPermissionsChanged()")
+                        }
                     }
                     else -> {
                         startActivity(
@@ -684,11 +779,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         val (ok, txt) = sendTelegram(arg)
                         if (ok) okJson(txt) else errJson(txt)
                     }
-                    "answer_call" -> answerIncomingCall()
-                    "end_call" -> endActiveCall()
-                    "make_call" -> makePhoneCall(arg)
+                    "answer_call" -> {
+                        if (!prefs.getBoolean("enabled_calls", true)) {
+                            errJson("Qoʻngʻiroqlar ruxsati panelda oʻchirilgan.", needPerm = "calls")
+                        } else answerIncomingCall()
+                    }
+                    "end_call" -> {
+                        if (!prefs.getBoolean("enabled_calls", true)) {
+                            errJson("Qoʻngʻiroqlar ruxsati panelda oʻchirilgan.", needPerm = "calls")
+                        } else endActiveCall()
+                    }
+                    "make_call" -> {
+                        if (!prefs.getBoolean("enabled_calls", true)) {
+                            errJson("Qoʻngʻiroqlar ruxsati panelda oʻchirilgan.", needPerm = "calls")
+                        } else makePhoneCall(arg)
+                    }
                     "get_telegram_messages" -> {
-                        if (!isNotificationListenerEnabled()) {
+                        if (!prefs.getBoolean("enabled_telegram", true) || !isNotificationListenerEnabled()) {
                             return errJson(
                                 "Telegram xabarlarini oʻqish va tahlil qilish uchun 📩 Bildirishnoma ruxsatini yoqing.",
                                 needPerm = "notification_listener"
@@ -699,7 +806,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         okJson("OK", JSONObject().put("messages", JSONArray(rawJson)))
                     }
                     "get_notifications" -> {
-                        if (!isNotificationListenerEnabled()) {
+                        if (!prefs.getBoolean("enabled_telegram", true) || !isNotificationListenerEnabled()) {
                             return errJson(
                                 "Bildirishnomalarni oʻqish uchun 📩 Bildirishnoma ruxsatini yoqing.",
                                 needPerm = "notification_listener"
@@ -710,7 +817,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         okJson("OK", JSONObject().put("messages", JSONArray(rawJson)))
                     }
                     "set_volume" -> setPhoneVolume(arg)
-                    "flashlight" -> toggleFlashlight(arg)
+                    "flashlight" -> {
+                        if (!prefs.getBoolean("enabled_media", true)) {
+                            errJson("Kamera/Fonar ruxsati panelda oʻchirilgan.", needPerm = "media")
+                        } else toggleFlashlight(arg)
+                    }
                     "set_alarm" -> setAlarmOrTimer(false, arg)
                     "set_timer" -> setAlarmOrTimer(true, arg)
                     "open_url" -> {
@@ -730,7 +841,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         okJson("⚙ Telefon sozlamalari ochildi.")
                     }
                     "system_nav" -> {
-                        if (!JarvisAccessibilityService.isRunning()) {
+                        if (!prefs.getBoolean("enabled_accessibility", true) || !JarvisAccessibilityService.isRunning()) {
                             return errJson(
                                 "Tizim tugmalarini boshqarish uchun 🤖 Ilovalarni boshqarish (Accessibility) ruxsatini yoqing.",
                                 needPerm = "accessibility"
