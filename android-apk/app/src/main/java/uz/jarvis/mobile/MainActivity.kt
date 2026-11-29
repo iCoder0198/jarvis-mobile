@@ -122,33 +122,35 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         // Register live incoming call & Telegram notification hooks
         JarvisCallReceiver.onCallStateChanged = { state, number ->
-            if (!prefs.getBoolean("enabled_calls", true)) return@onCallStateChanged
-            val caller = resolveContactName(number)
-            val payload = JSONObject().apply {
-                put("state", state)
-                put("number", number)
-                put("name", caller)
-                put("announce", prefs.getBoolean("announce_calls", true))
-            }
-            pushJsEvent("window.onJarvisIncomingCall && window.onJarvisIncomingCall(${JSONObject.quote(payload.toString())})")
-            if (state == "RINGING" && prefs.getBoolean("announce_calls", true)) {
-                val who = caller.ifBlank { number.ifBlank { "nomaʼlum raqam" } }
-                speakImmediate("Dilshod aka, $who qoʻngʻiroq qilyapti! Javob beraymi?")
+            if (prefs.getBoolean("enabled_calls", true)) {
+                val caller = resolveContactName(number)
+                val payload = JSONObject().apply {
+                    put("state", state)
+                    put("number", number)
+                    put("name", caller)
+                    put("announce", prefs.getBoolean("announce_calls", true))
+                }
+                pushJsEvent("window.onJarvisIncomingCall && window.onJarvisIncomingCall(${JSONObject.quote(payload.toString())})")
+                if (state == "RINGING" && prefs.getBoolean("announce_calls", true)) {
+                    val who = caller.ifBlank { number.ifBlank { "nomaʼlum raqam" } }
+                    speakImmediate("Dilshod aka, $who qoʻngʻiroq qilyapti! Javob beraymi?")
+                }
             }
         }
 
         JarvisNotificationListener.onNewMessage = { msg ->
-            if (!prefs.getBoolean("enabled_telegram", true)) return@onNewMessage
-            val payload = JSONObject().apply {
-                put("id", msg.id)
-                put("app", msg.appLabel)
-                put("sender", msg.sender)
-                put("text", msg.text)
-                put("is_telegram", msg.isTelegram)
-                put("can_reply", msg.replyIntent != null && msg.remoteInput != null)
-                put("announce", prefs.getBoolean("announce_telegram", true))
+            if (prefs.getBoolean("enabled_telegram", true)) {
+                val payload = JSONObject().apply {
+                    put("id", msg.id)
+                    put("app", msg.appLabel)
+                    put("sender", msg.sender)
+                    put("text", msg.text)
+                    put("is_telegram", msg.isTelegram)
+                    put("can_reply", msg.replyIntent != null && msg.remoteInput != null)
+                    put("announce", prefs.getBoolean("announce_telegram", true))
+                }
+                pushJsEvent("window.onJarvisNotification && window.onJarvisNotification(${JSONObject.quote(payload.toString())})")
             }
-            pushJsEvent("window.onJarvisNotification && window.onJarvisNotification(${JSONObject.quote(payload.toString())})")
         }
 
         requestBasicPermissions()
