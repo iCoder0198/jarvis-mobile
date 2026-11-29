@@ -378,6 +378,7 @@
 const LS_CFG = 'jarvis_mobile_cfg_v1';
 const LS_CHAT = 'jarvis_mobile_chat_v1';
 const LS_NOTES = 'jarvis_mobile_notes_v1';
+const DISCOVERY_URL = 'https://raw.githubusercontent.com/iCoder0198/jarvis-mobile/main/live_endpoint.json';
 
 let cfg = { geminiKey: '', lang: 'uz-UZ', autoSpeak: true, pcUrl: '', pcToken: '' };
 let chatHistory = [];
@@ -591,24 +592,55 @@ const PC_TOOL_DECL = [{
   }]
 }];
 
-async function execPcApi(action, arg = '') {
-  if (!cfg.pcUrl || !cfg.pcToken) {
-    throw new Error('Kompyuter Bridge ulanmagan. ⚙ Sozlamada 4G/HTTPS havolani kiriting.');
+async function discoverLatestPcUrl() {
+  try {
+    const res = await fetchTimed(DISCOVERY_URL + '?t=' + Date.now(), { cache: 'no-store' }, 5000);
+    if (!res.ok) return false;
+    const d = await res.json();
+    const fresh = String(d.url || '').trim().replace(/\/+$/, '');
+    if (fresh && fresh.startsWith('https://') && fresh !== cfg.pcUrl) {
+      cfg.pcUrl = fresh;
+      localStorage.setItem(LS_CFG, JSON.stringify(cfg));
+      const inp = document.getElementById('cfgPcUrl');
+      if (inp) inp.value = fresh;
+      return true;
+    }
+    return Boolean(fresh);
+  } catch {
+    return false;
   }
-  const res = await fetchTimed(
-    cfg.pcUrl + '/api/op',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': cfg.pcToken },
-      body: JSON.stringify({ action, arg: arg || '' })
-    },
-    18000
-  );
-  const d = await res.json();
-  if (!res.ok) throw new Error(d.detail || 'PC xatosi');
-  pcOnline = true;
-  updatePcPill(true);
-  return d;
+}
+
+async function execPcApi(action, arg = '', allowRediscover = true) {
+  if (!cfg.pcToken) {
+    throw new Error('Kompyuter tokeni kiritilmagan. ⚙ Sozlamada Telegram havolasini 1 marta kiriting.');
+  }
+  if (!cfg.pcUrl) await discoverLatestPcUrl();
+  if (!cfg.pcUrl) {
+    throw new Error('Kompyuter manzili topilmadi. Kompyuterda JARVIS yoqilganini tekshiring.');
+  }
+  try {
+    const res = await fetchTimed(
+      cfg.pcUrl + '/api/op',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': cfg.pcToken },
+        body: JSON.stringify({ action, arg: arg || '' })
+      },
+      18000
+    );
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.detail || 'PC xatosi');
+    pcOnline = true;
+    updatePcPill(true);
+    return d;
+  } catch (err) {
+    // If tunnel rotated, silently fetch the fresh URL and retry once!
+    if (allowRediscover && await discoverLatestPcUrl()) {
+      return await execPcApi(action, arg, false);
+    }
+    throw err;
+  }
 }
 
 async function sendChat() {
@@ -880,25 +912,35 @@ function updatePcPill(on) {
 }
 
 async function checkPcPingSilent(notify = false) {
-  if (!cfg.pcUrl || !cfg.pcToken) { updatePcPill(false); return false; }
-  if (location.protocol === 'https:' && cfg.pcUrl.startsWith('http://')) { updatePcPill(false); return false; }
-  try {
-    const res = await fetchTimed(cfg.pcUrl + '/api/health', { headers: { 'X-Jarvis-Token': cfg.pcToken } }, 3500);
-    if (res.ok) {
-      updatePcPill(true);
-      if (notify) alert('✅ Uy kompyuteriga ulangan!');
-      return true;
+  if (!cfg.pcToken) { updatePcPill(false); return false; }
+  const tryPing = async () => {
+    if (!cfg.pcUrl) return false;
+    if (location.protocol === 'https:' && cfg.pcUrl.startsWith('http://')) return false;
+    try {
+      const res = await fetchTimed(cfg.pcUrl + '/api/health', { headers: { 'X-Jarvis-Token': cfg.pcToken } }, 4000);
+      return res.ok;
+    } catch {
+      return false;
     }
-  } catch {}
-  updatePcPill(false);
-  if (notify) alert('⚠️ Kompyuter bilan aloqa yoʻq. Telegramdagi yangi 4G/HTTPS havolani ⚙ Sozlamaga kiriting.');
-  return false;
+  };
+  let ok = await tryPing();
+  if (!ok) {
+    // Auto-discover latest rotated tunnel URL without manual copying!
+    const found = await discoverLatestPcUrl();
+    if (found) ok = await tryPing();
+  }
+  updatePcPill(ok);
+  if (notify) {
+    alert(ok
+      ? '✅ Uy kompyuteriga avtomatik ulandi!\n(' + cfg.pcUrl + ')'
+      : '⚠️ Kompyuter bilan aloqa yoʻq. Kompyuterda JARVIS yoqilganini va internet borligini tekshiring.');
+  }
+  return ok;
 }
 
 async function testPcConnection() {
   saveSettings();
-  const ok = await checkPcPingSilent(false);
-  alert(ok ? '✅ Uy kompyuteriga muvaffaqiyatli ulandi!' : '⚠️ Ulanmadi! Telegramdagi eng oxirgi https://...lhr.life havolasini "📋 Telegram havolasidan avtomatik toʻldirish" tugmasi bilan kiriting.');
+  await checkPcPingSilent(true);
 }
 
 async function refreshPcMetrics(showErr = false) {

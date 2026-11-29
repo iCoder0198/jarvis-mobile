@@ -99,27 +99,75 @@ def send_telegram_link(https_url: str, token: str) -> None:
         print(f"[Tunnel] Telegram notice failed: {exc}", flush=True)
 
 
+def publish_live_endpoint(https_url: str) -> None:
+    """Publish ONLY the ephemeral public tunnel URL (zero tokens/secrets) so the
+    phone APK automatically discovers rotated URLs with zero manual copying."""
+    try:
+        import base64
+        import json as _json
+        import requests
+
+        p = subprocess.run(
+            ["git", "credential", "fill"],
+            input="protocol=https\nhost=github.com\n\n",
+            text=True,
+            capture_output=True,
+            timeout=10,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        creds = dict(
+            line.split("=", 1) for line in p.stdout.splitlines() if "=" in line
+        )
+        gh_tok = creds.get("password", "").strip()
+        if not gh_tok:
+            return
+        api = "https://api.github.com/repos/iCoder0198/jarvis-mobile/contents/live_endpoint.json"
+        hdrs = {
+            "Authorization": f"Bearer {gh_tok}",
+            "Accept": "application/vnd.github+json",
+        }
+        sha = None
+        cur = requests.get(api, headers=hdrs, timeout=10)
+        if cur.status_code == 200:
+            sha = cur.json().get("sha")
+        payload_bytes = _json.dumps(
+            {"url": https_url, "updated": int(time.time())}, indent=2
+        ).encode("utf-8")
+        body: dict = {
+            "message": "Update live tunnel endpoint [skip ci]",
+            "content": base64.b64encode(payload_bytes).decode("ascii"),
+            "branch": "main",
+        }
+        if sha:
+            body["sha"] = sha
+        res = requests.put(api, headers=hdrs, json=body, timeout=15)
+        if res.status_code in (200, 201):
+            print(f"[Tunnel] Published auto-discovery endpoint: {https_url}", flush=True)
+    except Exception as exc:
+        print(f"[Tunnel] Auto-discovery publish skipped: {exc}", flush=True)
+
+
 def run_ssh_tunnel(port: int, token: str) -> None:
-    # Auto-reconnect loop: prefers localhost.run, falls back to serveo.net
-    providers = [
-        ("nokey@localhost.run", re.compile(r"https://[a-z0-9-]+\.lhr\.life", re.I)),
-        ("serveo.net", re.compile(r"https://[a-z0-9-]+\.serveo(?:usercontent)?\.net", re.I)),
-    ]
-    idx = 0
+    import json as _json
+
+    url_re = re.compile(r"https://[a-z0-9.-]+\.lhr\.life", re.I)
+    last_url = ""
     while True:
-        target, url_re = providers[idx % len(providers)]
-        idx += 1
-        print(f"[Tunnel] Connecting SSH HTTPS tunnel via {target}...", flush=True)
+        print("[Tunnel] Connecting 4G/5G HTTPS tunnel via nokey@localhost.run...", flush=True)
         proc = subprocess.Popen(
             [
                 "ssh",
+                "-T",
                 "-o", "StrictHostKeyChecking=no",
                 "-o", "UserKnownHostsFile=NUL",
                 "-o", "ServerAliveInterval=30",
                 "-o", "ServerAliveCountMax=3",
                 "-o", "ExitOnForwardFailure=yes",
                 "-R", f"80:127.0.0.1:{port}",
-                target,
+                "nokey@localhost.run",
+                "--",
+                "--output",
+                "json",
             ],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -129,18 +177,28 @@ def run_ssh_tunnel(port: int, token: str) -> None:
             errors="replace",
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
-        sent = False
         assert proc.stdout is not None
         for line in proc.stdout:
-            clean = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line).strip()
-            if not sent:
+            clean = line.strip()
+            https_url = ""
+            if clean.startswith("{"):
+                try:
+                    obj = _json.loads(clean)
+                    addr = (obj.get("data") or {}).get("address") or ""
+                    if addr:
+                        https_url = f"https://{addr}"
+                except Exception:
+                    pass
+            if not https_url:
                 m = url_re.search(clean)
                 if m:
                     https_url = m.group(0)
-                    print(f"[Tunnel] LIVE 4G/5G HTTPS URL: {https_url}", flush=True)
-                    (MOBILE_DIR / "last_tunnel_url.txt").write_text(https_url, encoding="utf-8")
-                    send_telegram_link(https_url, token)
-                    sent = True
+            if https_url and https_url != last_url:
+                last_url = https_url
+                print(f"[Tunnel] LIVE 4G/5G HTTPS URL: {https_url}", flush=True)
+                (MOBILE_DIR / "last_tunnel_url.txt").write_text(https_url, encoding="utf-8")
+                publish_live_endpoint(https_url)
+                send_telegram_link(https_url, token)
         proc.wait()
         print("[Tunnel] Disconnected, reconnecting in 4s...", flush=True)
         time.sleep(4)

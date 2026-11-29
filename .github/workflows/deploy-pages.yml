@@ -3,6 +3,8 @@ name: Deploy JARVIS Mobile PWA to GitHub Pages
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - 'live_endpoint.json'
   workflow_dispatch:
 
 permissions:
