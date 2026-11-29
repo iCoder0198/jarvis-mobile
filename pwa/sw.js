@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jarvis-mobile-v8';
+const CACHE_NAME = 'jarvis-mobile-v9';
 const ASSETS = [
   './',
   './index.html',

@@ -104,6 +104,110 @@ class HoloDeleteRequest(BaseModel):
     title: str
 
 
+class IpCamAddRequest(BaseModel):
+    name: str
+    url: str
+
+
+class IpCamNameRequest(BaseModel):
+    name: str = ""
+    question: str = ""
+
+
+class IpCamGuardRequest(BaseModel):
+    enabled: bool
+    name: str = ""
+
+
+@app.get("/api/ipcam/list")
+def api_ipcam_list(x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    from core import ip_camera as ipc
+
+    return {
+        "ok": True,
+        "cameras": ipc.list_cameras(masked=True),
+        "guard": ipc.guard_status(),
+    }
+
+
+@app.post("/api/ipcam/add")
+def api_ipcam_add(req: IpCamAddRequest, x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    from core import ip_camera as ipc
+
+    try:
+        entry = ipc.add_camera(req.name, req.url)
+        return {"ok": True, "camera": entry, "cameras": ipc.list_cameras(masked=True)}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.post("/api/ipcam/delete")
+def api_ipcam_delete(req: IpCamNameRequest, x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    from core import ip_camera as ipc
+
+    ok = ipc.remove_camera(req.name)
+    return {"ok": ok, "cameras": ipc.list_cameras(masked=True)}
+
+
+@app.get("/api/ipcam/scan")
+def api_ipcam_scan(x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    from core import ip_camera as ipc
+
+    return {"ok": True, "found": ipc.scan_lan_cameras()}
+
+
+@app.post("/api/ipcam/snap")
+def api_ipcam_snap(req: IpCamNameRequest, x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    from core import ip_camera as ipc
+
+    try:
+        jpg, cname, cap = ipc.capture_snapshot(req.name)
+        return {
+            "ok": True,
+            "name": cname,
+            "caption": cap,
+            "mime": "image/jpeg",
+            "image_b64": base64.b64encode(jpg).decode("ascii"),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.post("/api/ipcam/analyze")
+def api_ipcam_analyze(req: IpCamNameRequest, x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    from core import ip_camera as ipc
+
+    try:
+        jpg, cname, ans = ipc.analyze_camera(req.name, question=req.question)
+        return {
+            "ok": True,
+            "name": cname,
+            "text": ans,
+            "mime": "image/jpeg",
+            "image_b64": base64.b64encode(jpg).decode("ascii"),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.post("/api/ipcam/guard")
+def api_ipcam_guard(req: IpCamGuardRequest, x_jarvis_token: str | None = Header(default=None)):
+    _verify_token(x_jarvis_token)
+    from core import ip_camera as ipc
+
+    try:
+        st = ipc.set_guard(req.enabled, req.name)
+        return {"ok": True, "guard": st}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
 _HOLO_WEATHER_CACHE: dict = {"at": 0.0, "text": "", "city": ""}
 
 

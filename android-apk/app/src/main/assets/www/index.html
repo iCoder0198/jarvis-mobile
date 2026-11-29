@@ -357,7 +357,7 @@
       <div class="brand">
         <div class="hud-hex">◈</div>
         <h1>J.A.R.V.I.S</h1>
-        <span class="ver-tag">HUD 3.0</span>
+        <span class="ver-tag">HUD 3.1</span>
       </div>
       <div class="hdr-pills">
         <div id="permStatusPill" class="status-pill perm-warn" onclick="openPermissionsTab()">🔐 Ruxsat</div>
@@ -405,6 +405,7 @@
         <button class="chip" onclick="quickAsk('YouTube da qiziqarli musiqa qoʻy')">🎬 YouTube</button>
         <button class="chip" onclick="quickAsk('Telegramimda kelgan oxirgi xabarlarni tahlil qilib aytib ber')">📩 TG Tahlil</button>
         <button class="chip" onclick="quickAsk('Telefon fonarini yoq')">🔦 Fonar</button>
+        <button class="chip" onclick="quickAsk('IP kamerani koʻrsat va tahlil qil')">📹 IP Kamera</button>
         <button class="chip" onclick="quickAsk('Kompyuterda Holo Desk ni och')">◈ Holo</button>
         <button class="chip" onclick="quickAsk('Kompyuterim ekranini rasmga olib koʻrsat')">📸 PC Ekran</button>
       </div>
@@ -518,6 +519,47 @@
           <button class="ctl-btn" onclick="runDevButton('flashlight','toggle')"><span class="em">🔦</span>Fonar</button>
           <button class="ctl-btn" onclick="promptDevOp('set_timer','Necha daqiqalik taymer oʻrnatilsin?')"><span class="em">⏱</span>Taymer</button>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📹 IP KAMERALAR (JONLI KUZATUV)</span>
+          <div style="display:flex;gap:5px">
+            <button class="mini-btn" onclick="scanIpCams()">🔍 Qidir</button>
+            <button class="mini-btn" onclick="toggleAddIpCam()">＋ Qoʻsh</button>
+          </div>
+        </div>
+        <div id="ipcamAddBox" style="display:none;margin-bottom:9px;padding:9px;border:1px solid var(--border);border-radius:8px;background:#061122;">
+          <div class="field" style="margin-bottom:6px;">
+            <label>Kamera nomi (masalan: hovli, ofis, eshik)</label>
+            <input type="text" id="newCamName" placeholder="hovli" />
+          </div>
+          <div class="field" style="margin-bottom:6px;">
+            <label>RTSP / HTTP manzili</label>
+            <input type="text" id="newCamUrl" placeholder="rtsp://admin:parol@192.168.1.50:554/stream1" />
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px;">
+            <button class="mini-btn" onclick="fillCamTpl('hik')">Hikvision</button>
+            <button class="mini-btn" onclick="fillCamTpl('dahua')">Dahua</button>
+            <button class="mini-btn" onclick="fillCamTpl('tapo')">Tapo/EZVIZ</button>
+            <button class="mini-btn" onclick="fillCamTpl('phone')">Android IP Cam</button>
+          </div>
+          <button class="full-btn" style="margin-top:0" onclick="saveNewIpCam()">💾 IP Kamerani Saqlash</button>
+        </div>
+
+        <div id="ipcamPills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;font-size:11.5px;color:var(--muted);">
+          Kameralar roʻyxatini koʻrish uchun 🔄 bosing yoki ➕ Qoʻsh tugmasidan foydalaning.
+        </div>
+
+        <div class="btn-grid-4" style="margin-bottom:8px;">
+          <button class="ctl-btn holo-accent" onclick="snapIpCam()"><span class="em">📸</span>Rasm</button>
+          <button class="ctl-btn" id="ipcamLiveBtn" onclick="toggleIpCamLive()"><span class="em">▶</span>Jonli</button>
+          <button class="ctl-btn" onclick="analyzeIpCam()"><span class="em">🧠</span>AI Tahlil</button>
+          <button class="ctl-btn" onclick="pushIpCamToHolo()"><span class="em">◈</span>Holo</button>
+        </div>
+
+        <div id="ipcamStatus" style="font-size:11.5px;color:var(--muted);white-space:pre-wrap;margin-bottom:6px;"></div>
+        <div id="ipcamPreview" class="pc-media"></div>
       </div>
 
       <div class="card">
@@ -785,7 +827,8 @@ function switchTab(id, btn) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-' + id).classList.add('active');
   if (btn) btn.classList.add('active');
-  if (id === 'pc') refreshPcMetrics(false);
+  if (id === 'pc') { refreshPcMetrics(false); loadIpCams(); }
+  else { stopIpCamLive(); }
   if (id === 'perms') { refreshPermissionsUI(); loadTelegramFeed(); }
   if (id === 'holo') { startHoloLoop(); refreshHoloData(false); }
   else { stopHoloLoop(); }
@@ -1257,14 +1300,14 @@ const DEVICE_TOOL_DECL = {
 
 const PC_TOOL_DECL = {
   name: 'pc_control',
-  description: 'Control Dilshod aka\'s HOME WINDOWS PC remotely (only when user mentions computer/PC/kompyuter or Holo Desk): open/close Holo Desk (holo_op), open/close PC apps, take PC screenshot/webcam, check PC CPU/RAM/battery/network/windows/top processes, Pomodoro, PC volume/brightness/media, clipboard, desktop notification, Guard Mode, lock PC, weather, voice report.',
+  description: 'Control Dilshod aka\'s HOME WINDOWS PC or connected IP CAMERAS remotely: view/analyze/scan IP cameras (ipcam_op with camera name, "ai <name>", "scan", "all", "holo <name>", or "guard on|off"), open/close Holo Desk (holo_op), open/close PC apps, take PC screenshot/webcam, check PC CPU/RAM/battery/network/windows/top processes, Pomodoro, PC volume/brightness/media, clipboard, desktop notification, Guard Mode, lock PC, weather, voice report.',
   parameters: {
     type: 'OBJECT',
     properties: {
       action: {
         type: 'STRING',
         enum: [
-          'holo_op', 'open_target', 'close_app', 'screenshot', 'camera',
+          'ipcam_op', 'holo_op', 'open_target', 'close_app', 'screenshot', 'camera',
           'system_status', 'battery_disk', 'net_status', 'list_apps', 'top_procs',
           'pomodoro_op', 'volume', 'brightness', 'media', 'clipboard',
           'notify_desk', 'lock_pc', 'guard_op', 'weather_op', 'voice_report'
@@ -1889,6 +1932,180 @@ async function runPcOp(action, arg) {
     updatePcPill(false);
     out.textContent = '❌ ' + (e.name === 'AbortError' ? 'Kompyuter javob bermadi (timeout).' : e.message);
   }
+}
+
+// ── IP CAMERAS LIVE VIEWER & MANAGER ────────────────────────────────────────
+let ipCams = [];
+let selectedIpCam = '';
+let ipCamLiveTimer = null;
+
+function toggleAddIpCam() {
+  const b = document.getElementById('ipcamAddBox');
+  b.style.display = b.style.display === 'none' ? 'block' : 'none';
+}
+
+function fillCamTpl(kind) {
+  const inp = document.getElementById('newCamUrl');
+  const map = {
+    hik: 'rtsp://admin:PAROL@192.168.1.50:554/Streaming/Channels/101',
+    dahua: 'rtsp://admin:PAROL@192.168.1.50:554/cam/realmonitor?channel=1&subtype=0',
+    tapo: 'rtsp://admin:PAROL@192.168.1.50:554/stream1',
+    phone: 'http://192.168.1.60:8080/shot.jpg'
+  };
+  if (map[kind]) inp.value = map[kind];
+}
+
+function renderIpCamPills() {
+  const box = document.getElementById('ipcamPills');
+  if (!ipCams.length) {
+    box.textContent = 'Hozircha IP kamera ulanmagan. 🔍 Qidir yoki ＋ Qoʻsh tugmasini bosing.';
+    return;
+  }
+  if (!selectedIpCam || !ipCams.some(c => c.name === selectedIpCam)) {
+    selectedIpCam = ipCams[0].name;
+  }
+  const frag = document.createDocumentFragment();
+  ipCams.forEach(c => {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:inline-flex;align-items:center;gap:4px;';
+    const b = document.createElement('button');
+    b.className = 'mini-btn';
+    if (c.name === selectedIpCam) {
+      b.style.background = 'var(--cyan)';
+      b.style.color = '#03101e';
+    }
+    b.textContent = '📹 ' + c.name;
+    b.onclick = () => { selectedIpCam = c.name; renderIpCamPills(); snapIpCam(); };
+    const del = document.createElement('button');
+    del.className = 'note-del';
+    del.style.padding = '2px 6px';
+    del.textContent = '✕';
+    del.onclick = () => deleteIpCam(c.name);
+    wrap.append(b, del);
+    frag.appendChild(wrap);
+  });
+  box.replaceChildren(frag);
+}
+
+async function loadIpCams() {
+  if (!cfg.pcToken) return;
+  try {
+    const d = await pcFetchJson('/api/ipcam/list', {}, 8000);
+    ipCams = Array.isArray(d.cameras) ? d.cameras : [];
+    renderIpCamPills();
+  } catch {}
+}
+
+async function saveNewIpCam() {
+  const name = document.getElementById('newCamName').value.trim();
+  const url = document.getElementById('newCamUrl').value.trim();
+  const st = document.getElementById('ipcamStatus');
+  if (!name || !url) { st.textContent = '⚠️ Kamera nomi va manzilini kiriting.'; return; }
+  st.textContent = '⏳ IP kamera saqlanmoqda…';
+  try {
+    const d = await pcFetchJson('/api/ipcam/add', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, url })
+    }, 10000);
+    ipCams = d.cameras || [];
+    selectedIpCam = name;
+    document.getElementById('newCamName').value = '';
+    document.getElementById('newCamUrl').value = '';
+    document.getElementById('ipcamAddBox').style.display = 'none';
+    renderIpCamPills();
+    st.textContent = `✅ "${name}" IP kamerasi ulandi! Endi 📸 Rasm yoki ▶ Jonli bosing.`;
+  } catch (e) { st.textContent = '❌ ' + e.message; }
+}
+
+async function deleteIpCam(name) {
+  if (!confirm(`"${name}" IP kamerasini oʻchiraymi?`)) return;
+  try {
+    const d = await pcFetchJson('/api/ipcam/delete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name })
+    }, 8000);
+    ipCams = d.cameras || [];
+    if (selectedIpCam === name) selectedIpCam = '';
+    renderIpCamPills();
+  } catch {}
+}
+
+async function scanIpCams() {
+  const st = document.getElementById('ipcamStatus');
+  st.textContent = '🔍 Wi-Fi tarmoqdan IP kameralar qidirilmoqda (~3s)…';
+  try {
+    const d = await pcFetchJson('/api/ipcam/scan', {}, 15000);
+    const list = d.found || [];
+    if (!list.length) {
+      st.textContent = '🔍 Tarmoqda ochiq kamera porti topilmadi. ＋ Qoʻsh orqali manzilni qoʻlda kiriting.';
+      return;
+    }
+    st.textContent = '✅ Topildi:\n' + list.map(c => `• ${c.ip} (${c.kind}) → ${c.sample_url}`).join('\n');
+    document.getElementById('newCamUrl').value = list[0].sample_url || '';
+    document.getElementById('ipcamAddBox').style.display = 'block';
+  } catch (e) { st.textContent = '❌ ' + e.message; }
+}
+
+async function snapIpCam(silent = false) {
+  const st = document.getElementById('ipcamStatus');
+  const prev = document.getElementById('ipcamPreview');
+  if (!silent) st.textContent = `⏳ 📹 ${selectedIpCam || 'IP kamera'} dan kadr olinmoqda…`;
+  try {
+    const d = await pcFetchJson('/api/ipcam/snap', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: selectedIpCam || '' })
+    }, 14000);
+    if (d.image_b64) {
+      prev.innerHTML = `<img src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="ipcam" />`;
+    }
+    st.textContent = d.caption || '📹 Kadr yangilandi.';
+  } catch (e) {
+    st.textContent = '⚠️ ' + e.message;
+    if (ipCamLiveTimer) stopIpCamLive();
+  }
+}
+
+function stopIpCamLive() {
+  if (ipCamLiveTimer) { clearInterval(ipCamLiveTimer); ipCamLiveTimer = null; }
+  const btn = document.getElementById('ipcamLiveBtn');
+  if (btn) btn.innerHTML = '<span class="em">▶</span>Jonli';
+}
+
+function toggleIpCamLive() {
+  if (ipCamLiveTimer) { stopIpCamLive(); return; }
+  const btn = document.getElementById('ipcamLiveBtn');
+  if (btn) btn.innerHTML = '<span class="em">⏹</span>Toʻxtat';
+  snapIpCam(false);
+  ipCamLiveTimer = setInterval(() => {
+    if (activeTab !== 'pc') { stopIpCamLive(); return; }
+    snapIpCam(true);
+  }, 2500);
+}
+
+async function analyzeIpCam() {
+  const st = document.getElementById('ipcamStatus');
+  const prev = document.getElementById('ipcamPreview');
+  st.textContent = `🧠 📹 ${selectedIpCam || 'IP kamera'} AI tahlil qilinmoqda…`;
+  try {
+    const d = await pcFetchJson('/api/ipcam/analyze', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: selectedIpCam || '' })
+    }, 25000);
+    if (d.image_b64) {
+      prev.innerHTML = `<img src="data:${d.mime || 'image/jpeg'};base64,${d.image_b64}" alt="ipcam" />`;
+    }
+    st.textContent = '🧠 ' + (d.text || 'Tahlil tayyor.');
+    if (cfg.autoSpeak && d.text) speakText(d.text);
+  } catch (e) { st.textContent = '❌ ' + e.message; }
+}
+
+async function pushIpCamToHolo() {
+  const st = document.getElementById('ipcamStatus');
+  st.textContent = '◈ IP kamera kadrini kompyuter Holo Deskiga yuborilmoqda…';
+  try {
+    const d = await execPcApi('ipcam_op', 'holo ' + (selectedIpCam || ''));
+    st.textContent = d.caption || d.text || '✅ Holo Deskga chiqarildi!';
+  } catch (e) { st.textContent = '❌ ' + e.message; }
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
